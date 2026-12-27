@@ -3,15 +3,32 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NexDown</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; script-src 'self';" />
+  <title>NexDown Desktop</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
+    :root {
+      --bg-app: #0d0f17;
+      --bg-panel: #131622;
+      --bg-card: #181b2a;
+      --bg-input: #1c2032;
+      --border: #24283e;
+      --border-focus: #5b82ff;
+      --text-main: #e8eaf4;
+      --text-muted: #8a90a8;
+      --accent: #5b82ff;
+      --accent-2: #a855f7;
+      --success: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+
     body {
-      background: #0e0f14;
-      color: #e2e4ef;
-      font-family: 'Segoe UI', system-ui, sans-serif;
-      font-size: 14px;
+      background: var(--bg-app);
+      color: var(--text-main);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      font-size: 13.5px;
       display: flex;
       flex-direction: column;
       height: 100vh;
@@ -23,29 +40,78 @@
       display: flex;
       align-items: center;
       gap: 12px;
-      padding: 16px 24px;
-      background: #151721;
-      border-bottom: 1px solid #1e2130;
+      padding: 13px 20px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
     }
     .logo {
       width: 36px; height: 36px;
-      background: linear-gradient(135deg, #4f7cff, #a259ff);
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
       border-radius: 10px;
       display: flex; align-items: center; justify-content: center;
-      font-size: 18px; flex-shrink: 0;
+      font-size: 18px; color: #fff; flex-shrink: 0;
+      box-shadow: 0 4px 14px rgba(91, 130, 255, 0.35);
     }
-    .header-title { font-size: 18px; font-weight: 600; color: #fff; }
-    .header-sub   { font-size: 13px; color: #666; }
-    .status-dot {
-      width: 10px; height: 10px;
-      border-radius: 50%;
-      background: #2d2d2d;
-      transition: background 0.3s;
-    }
-    .status-dot.online  { background: #22c55e; box-shadow: 0 0 8px #22c55e88; }
-    .status-dot.offline { background: #ef4444; }
+    .header-brand { display: flex; flex-direction: column; }
+    .header-title { font-size: 16px; font-weight: 700; color: #fff; letter-spacing: -0.2px; }
+    .header-sub   { font-size: 11.5px; color: var(--text-muted); display: flex; align-items: center; gap: 8px; margin-top: 2px; }
 
-    /* ── Main Dashboard Layout ── */
+    .engine-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 11px; padding: 2px 8px; border-radius: 99px;
+      background: rgba(34, 197, 94, 0.12); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.28);
+    }
+    .engine-pill.warn {
+      background: rgba(245, 158, 11, 0.14); color: #fbbf24; border-color: rgba(245, 158, 11, 0.35);
+      cursor: pointer;
+    }
+    .engine-pill.warn:hover { background: rgba(245, 158, 11, 0.25); }
+
+    .header-actions {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .header-btn {
+      padding: 7px 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: #c8cde2;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.18s;
+      white-space: nowrap;
+    }
+    .header-btn:hover { background: rgba(91, 130, 255, 0.14); border-color: var(--accent); color: #fff; }
+    .header-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .header-btn.accent-warn { border-color: rgba(245, 158, 11, 0.5); color: #fbbf24; }
+    .header-btn.accent-warn:hover { background: rgba(245, 158, 11, 0.15); border-color: #fbbf24; }
+
+    /* ── Banners (App Update / Engine Progress) ── */
+    .top-banner {
+      display: none;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      color: #fff;
+      padding: 9px 20px;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .top-banner.show { display: flex; }
+    .btn-banner {
+      background: #fff; color: #3b5bdb; border: none; border-radius: 6px;
+      padding: 5px 12px; font-weight: 700; cursor: pointer; font-size: 12px; display: none;
+    }
+    .btn-banner:hover { background: #f1f5f9; }
+
+    /* ── Main Layout ── */
     .dashboard {
       display: flex;
       flex: 1;
@@ -54,364 +120,324 @@
 
     .left-panel {
       flex: 1;
-      padding: 24px;
-      border-right: 1px solid #1e2130;
+      padding: 18px 20px;
       display: flex;
       flex-direction: column;
-      gap: 20px;
+      gap: 14px;
       overflow-y: auto;
     }
 
     .right-panel {
-      width: 350px;
+      width: 390px;
       display: flex;
       flex-direction: column;
-      background: #11121a;
-      border-left: 1px solid #1e2130;
+      background: #10121c;
+      border-left: 1px solid var(--border);
+      flex-shrink: 0;
     }
 
-    /* ── Input Section ── */
-    .input-section {
-      background: #151721;
-      border: 1px solid #1e2130;
+    /* ── Cards & Inputs ── */
+    .section-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 20px;
+      padding: 16px;
     }
-    .input-label { font-size: 13px; color: #8c8f9f; margin-bottom: 8px; letter-spacing: 0.3px; }
+    .input-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      letter-spacing: 0.25px;
+      text-transform: uppercase;
+    }
 
-    .url-row {
+    .input-row {
       display: flex;
-      gap: 12px;
+      gap: 8px;
+      align-items: stretch;
     }
-    .url-input {
+    .text-input {
       flex: 1;
-      padding: 12px 16px;
-      background: #1a1c28;
-      border: 1px solid #252840;
+      min-width: 0;
+      padding: 10px 13px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
       border-radius: 8px;
-      color: #e2e4ef;
-      font-size: 14px;
+      color: var(--text-main);
+      font-size: 13px;
       outline: none;
-      transition: border 0.2s;
+      transition: border 0.18s;
     }
-    .url-input:focus { border-color: #4f7cff; }
-    .url-input::placeholder { color: #3a3d54; }
+    .text-input:focus { border-color: var(--border-focus); }
+    .text-input::placeholder { color: #4b506b; }
 
-    /* ── Format + Quality Row ── */
+    .btn-subtle {
+      padding: 0 13px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: #c8cde2;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.18s;
+    }
+    .btn-subtle:hover { background: rgba(91, 130, 255, 0.14); border-color: var(--accent); color: #fff; }
+    .btn-subtle:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    /* ── Media Preview Card ── */
+    .preview-card {
+      display: none;
+      margin-top: 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      gap: 12px;
+      align-items: center;
+    }
+    .preview-card.show { display: flex; }
+    .preview-thumb-wrap {
+      position: relative;
+      width: 120px;
+      height: 68px;
+      border-radius: 7px;
+      overflow: hidden;
+      background: #0b0d14;
+      flex-shrink: 0;
+    }
+    .preview-thumb {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+    }
+    .preview-duration {
+      position: absolute; bottom: 4px; right: 4px;
+      background: rgba(0, 0, 0, 0.82); color: #fff;
+      font-size: 10.5px; font-weight: 700; padding: 1px 5px; border-radius: 4px;
+    }
+    .preview-meta { flex: 1; min-width: 0; }
+    .preview-title {
+      font-size: 13px; font-weight: 600; color: #fff;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+      line-height: 1.35;
+    }
+    .preview-sub {
+      margin-top: 4px; font-size: 11.5px; color: var(--text-muted);
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    .preview-tag {
+      background: rgba(168, 85, 247, 0.16); color: #d8b4fe;
+      padding: 1px 7px; border-radius: 99px; font-size: 10.5px; font-weight: 600;
+    }
+    .preview-loading {
+      display: none; margin-top: 10px; font-size: 12px; color: #93c5fd;
+    }
+    .preview-loading.show { display: block; }
+
+    /* ── Options Grid ── */
     .options-row {
       display: flex;
-      gap: 12px;
+      gap: 10px;
       margin-top: 12px;
     }
     select {
       flex: 1;
-      padding: 12px 16px;
-      background: #1a1c28;
-      border: 1px solid #252840;
+      padding: 10px 12px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
       border-radius: 8px;
-      color: #c0c4d8;
-      font-size: 13px;
+      color: var(--text-main);
+      font-size: 12.5px;
       outline: none;
       cursor: pointer;
     }
-    select:focus { border-color: #4f7cff; }
+    select:focus { border-color: var(--border-focus); }
+    .hidden { display: none !important; }
 
-    /* ── Buttons ── */
-    .btn-row { display: flex; gap: 12px; margin-top: 16px; }
-
-    .btn-primary {
-      flex: 1;
-      padding: 14px;
-      background: #4f7cff;
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 0.2s, transform 0.1s;
-      display: flex; align-items: center; justify-content: center; gap: 8px;
-    }
-    .btn-primary:hover   { background: #3b6be0; }
-    .btn-primary:active  { transform: scale(0.98); }
-    .btn-primary:disabled { background: #252840; color: #444; cursor: not-allowed; }
-
-    .btn-playlist {
-      flex: 1;
-      padding: 14px;
-      background: transparent;
-      color: #a259ff;
-      border: 1px solid #a259ff44;
-      border-radius: 8px;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.2s;
-      display: flex; align-items: center; justify-content: center; gap: 8px;
-    }
-    .btn-playlist:hover { background: #a259ff15; border-color: #a259ff; }
-
-    /* ── Error / Info ── */
-    #msg-box {
-      display: none;
-      margin-top: 16px;
-      padding: 12px 16px;
-      border-radius: 8px;
-      font-size: 13px;
-    }
-    #msg-box.error   { background: #2a1414; border: 1px solid #6b1a1a; color: #f87171; display: block; }
-    #msg-box.success { background: #0f2a1a; border: 1px solid #145a30; color: #4ade80; display: block; }
-    #msg-box.info    { background: #141a2a; border: 1px solid #1e2d5a; color: #93c5fd; display: block; }
-
-    /* ── Queue ── */
-    .queue-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 20px;
-      border-bottom: 1px solid #1e2130;
-      background: #151721;
-    }
-    .queue-title { font-size: 13px; color: #8c8f9f; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
-    .btn-clear-all {
-      font-size: 12px; color: #8c8f9f; background: none; border: none; cursor: pointer;
-    }
-    .btn-clear-all:hover { color: #ef4444; }
-
-    #queue-list { 
-      padding: 16px; 
-      display: flex; 
-      flex-direction: column; 
-      gap: 12px; 
-      overflow-y: auto;
-      flex: 1;
-    }
-
-    .queue-empty {
-      text-align: center;
-      padding: 40px 0;
-      color: #666;
-      font-size: 14px;
-    }
-    .queue-empty-icon { font-size: 36px; display: block; margin-bottom: 12px; opacity: 0.4; }
-
-    /* ── Queue Item ── */
-    .q-item {
-      background: #1a1c28;
-      border: 1px solid #252840;
-      border-radius: 10px;
-      padding: 12px 16px;
-    }
-    .q-top { display: flex; align-items: center; gap: 10px; }
-    .q-icon { font-size: 16px; flex-shrink: 0; }
-    .q-name {
-      flex: 1;
-      font-size: 13px;
-      color: #e2e4ef;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .q-badge {
-      font-size: 11px;
-      font-weight: 700;
-      padding: 3px 8px;
-      border-radius: 99px;
-      flex-shrink: 0;
-    }
-    .q-badge.downloading { background: #1a2a4a; color: #4f7cff; }
-    .q-badge.done        { background: #0f2a1a; color: #22c55e; }
-    .q-badge.error       { background: #2a1414; color: #ef4444; }
-    .q-badge.canceled    { background: #2a1f14; color: #f59e0b; }
-    .q-badge.paused      { background: #2a2214; color: #f59e0b; }
-    .q-badge.queued      { background: #1e1a2a; color: #a259ff; }
-    .q-badge.playlist    { background: #2a1a2a; color: #c084fc; }
-
-    .q-progress-wrap {
-      margin-top: 10px;
-      height: 4px;
-      background: #252840;
-      border-radius: 2px;
-      overflow: hidden;
-    }
-    .q-progress-bar {
-      height: 100%;
-      background: linear-gradient(90deg, #4f7cff, #a259ff);
-      border-radius: 2px;
-      transition: width 0.4s;
-    }
-    .q-sub {
-      margin-top: 8px;
-      display: flex;
-      justify-content: space-between;
-      font-size: 11px;
-      color: #8c8f9f;
-    }
-    .q-remove {
-      font-size: 14px;
-      color: #666;
-      background: none;
-      border: none;
-      cursor: pointer;
-      padding: 2px;
-      transition: color 0.2s;
-    }
-    .q-remove:hover { color: #ef4444; }
-
-    .q-btn {
-      font-size: 12px;
-      color: #8c8f9f;
-      background: none;
-      border: none;
-      cursor: pointer;
-      padding: 4px;
-      transition: color 0.2s;
-    }
-    .q-btn:hover { color: #4f7cff; }
-
-    /* ── Header Actions ── */
-    .header-actions {
-      margin-left: auto;
-      margin-right: 16px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .header-btn {
-      padding: 8px 14px;
-      background: #1a1c28;
-      border: 1px solid #252840;
-      color: #c0c4d8;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      transition: all 0.2s;
-    }
-    .header-btn:hover {
-      background: #4f7cff15;
-      border-color: #4f7cff;
-      color: #fff;
-    }
-    .header-btn:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
-
-    /* ── Playlist Range Row ── */
+    /* ── Playlist Range ── */
     .playlist-range-row {
       margin-top: 12px;
       display: none;
       flex-direction: column;
     }
-    .playlist-range-row.show {
-      display: flex;
-    }
+    .playlist-range-row.show { display: flex; }
 
-    /* ── Cookies / Auth Section ── */
-    .auth-section {
-      margin-top: 16px;
-    }
-    .cookies-file-row {
-      margin-top: 8px;
-      display: none;
-      gap: 8px;
-    }
-    .cookies-file-row.show {
+    /* ── Pro Checkboxes ── */
+    .pro-options {
       display: flex;
-    }
-    .btn-browse {
-      padding: 0 14px;
-      background: #1a1c28;
-      border: 1px solid #252840;
-      color: #c0c4d8;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: all 0.2s;
-    }
-    .btn-browse:hover {
-      background: #4f7cff15;
-      border-color: #4f7cff;
-      color: #fff;
-    }
-    .auth-hint {
-      margin-top: 6px;
-      font-size: 11px;
-      color: #8c8f9f;
-      line-height: 1.4;
-      display: none;
-    }
-    .auth-hint.show {
-      display: block;
-    }
-
-    /* ── Checkbox Row ── */
-    .checkbox-row {
-      margin-top: 16px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 13px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
     }
     .checkbox-label {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 13px;
-      color: #c0c4d8;
-      cursor: pointer;
-      user-select: none;
+      display: inline-flex; align-items: center; gap: 7px;
+      font-size: 12.5px; color: #c4cae0; cursor: pointer; user-select: none;
     }
     .checkbox-label input {
-      width: 16px;
-      height: 16px;
-      accent-color: #4f7cff;
-      cursor: pointer;
+      width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer;
     }
 
-    /* ── Update Banner ── */
-    #update-banner {
-      display: none;
-      background: linear-gradient(90deg, #4f7cff, #a259ff);
-      color: #fff;
-      padding: 10px 24px;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 13px;
-      font-weight: 600;
+    /* ── Folder & Auth ── */
+    .field-block { margin-top: 13px; }
+    .cookies-file-row { margin-top: 8px; display: none; gap: 8px; }
+    .cookies-file-row.show { display: flex; }
+    .auth-hint {
+      margin-top: 6px; font-size: 11px; color: var(--text-muted); line-height: 1.4; display: none;
     }
-    #update-banner.show { display: flex; }
-    .btn-update {
-      background: #fff;
-      color: #4f7cff;
-      border: none;
-      border-radius: 6px;
-      padding: 6px 12px;
-      font-weight: 700;
-      cursor: pointer;
-      font-size: 12px;
-      display: none;
+    .auth-hint.show { display: block; }
+
+    /* ── Action Buttons ── */
+    .btn-row { display: flex; gap: 10px; margin-top: 16px; }
+    .btn-primary {
+      flex: 1; padding: 12px;
+      background: linear-gradient(135deg, #4f7cff, #6366f1);
+      color: #fff; border: none; border-radius: 9px;
+      font-size: 13.5px; font-weight: 700; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      transition: opacity 0.18s, transform 0.1s;
     }
-    .btn-update:hover { background: #f0f0f0; }
+    .btn-primary:hover { opacity: 0.92; }
+    .btn-primary:active { transform: scale(0.985); }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-playlist {
+      flex: 1; padding: 12px;
+      background: rgba(168, 85, 247, 0.08);
+      color: #c084fc;
+      border: 1px solid rgba(168, 85, 247, 0.35);
+      border-radius: 9px;
+      font-size: 13.5px; font-weight: 700; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      transition: all 0.18s;
+    }
+    .btn-playlist:hover { background: rgba(168, 85, 247, 0.18); border-color: #c084fc; color: #fff; }
+    .btn-playlist:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* ── Inline Status Message ── */
+    #msg-box {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 13px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      line-height: 1.4;
+    }
+    #msg-box.error   { background: #2a1414; border: 1px solid #6b1a1a; color: #fca5a5; display: block; }
+    #msg-box.success { background: #0f2a1a; border: 1px solid #145a30; color: #86efac; display: block; }
+    #msg-box.info    { background: #141c2e; border: 1px solid #223563; color: #93c5fd; display: block; }
+
+    /* ── Queue Panel ── */
+    .queue-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-panel);
+    }
+    .queue-title { font-size: 12px; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; }
+    .queue-actions { display: flex; gap: 10px; }
+    .btn-link {
+      font-size: 11.5px; color: var(--text-muted); background: none; border: none; cursor: pointer; font-weight: 600;
+    }
+    .btn-link:hover { color: #fff; }
+    .btn-link.danger:hover { color: var(--danger); }
+
+    #queue-list {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .queue-empty {
+      text-align: center; padding: 60px 16px; color: #565c78; font-size: 13px;
+    }
+    .queue-empty-icon { font-size: 34px; display: block; margin-bottom: 10px; opacity: 0.45; }
+
+    /* ── Queue Card ── */
+    .q-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 13px;
+      transition: border-color 0.2s;
+    }
+    .q-item:hover { border-color: #323856; }
+    .q-top { display: flex; align-items: center; gap: 9px; }
+    .q-thumb {
+      width: 40px; height: 26px; border-radius: 5px; object-fit: cover; flex-shrink: 0; background: #0b0d14;
+    }
+    .q-icon { font-size: 16px; flex-shrink: 0; }
+    .q-info { flex: 1; min-width: 0; }
+    .q-name {
+      font-size: 12.5px; font-weight: 600; color: #edf0fa;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .q-meta-line {
+      font-size: 10.5px; color: var(--text-muted); margin-top: 2px;
+    }
+    .q-badge {
+      font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 99px; flex-shrink: 0;
+    }
+    .q-badge.downloading { background: #1a2a4a; color: #60a5fa; }
+    .q-badge.done        { background: #0f2a1a; color: #4ade80; }
+    .q-badge.error       { background: #2d1418; color: #f87171; }
+    .q-badge.canceled    { background: #2a1f14; color: #fbbf24; }
+    .q-badge.paused      { background: #2a2214; color: #fbbf24; }
+    .q-badge.queued      { background: #1f1a30; color: #c084fc; }
+
+    .q-controls {
+      display: flex; align-items: center; gap: 3px; flex-shrink: 0;
+    }
+    .q-btn {
+      font-size: 13px; color: var(--text-muted); background: none; border: none;
+      cursor: pointer; padding: 3px 5px; border-radius: 5px; transition: all 0.15s;
+    }
+    .q-btn:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+    .q-btn.danger:hover { color: var(--danger); }
+    .q-btn.success:hover { color: var(--success); }
+
+    .q-progress-wrap {
+      margin-top: 9px; height: 4px; background: #252942; border-radius: 2px; overflow: hidden;
+    }
+    .q-progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      border-radius: 2px;
+      transition: width 0.25s ease;
+    }
+    .q-progress-bar.done { background: var(--success); }
+    .q-sub {
+      margin-top: 6px; display: flex; justify-content: space-between;
+      font-size: 11px; color: var(--text-muted); gap: 8px;
+    }
+    .q-error {
+      margin-top: 7px; padding: 6px 8px; border-radius: 6px;
+      background: rgba(239, 68, 68, 0.09); border: 1px solid rgba(239, 68, 68, 0.22);
+      color: #fca5a5; font-size: 11px; line-height: 1.35; word-break: break-word;
+    }
 
     /* ── Footer ── */
     .footer {
-      background: #11121a;
-      border-top: 1px solid #1e2130;
-      text-align: center;
-      padding: 10px;
-      font-size: 12px;
-      color: #8c8f9f;
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 20px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      flex-shrink: 0;
     }
-    .footer span {
-      color: #4f7cff;
-      font-weight: 600;
-    }
+    .footer strong { color: var(--accent); }
+    .footer-right { font-size: 11px; color: #676d87; }
+
+    /* Custom scrollbars */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #262b42; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3a4166; }
   </style>
 </head>
 <body>
@@ -419,116 +445,160 @@
   <!-- Header -->
   <div class="header">
     <div class="logo">&#x2B07;</div>
-    <div>
+    <div class="header-brand">
       <div class="header-title">NexDown Desktop</div>
-      <div class="header-sub">Advanced Download Engine</div>
+      <div class="header-sub">
+        <span id="engine-pill" class="engine-pill">Engine loading...</span>
+      </div>
     </div>
     <div class="header-actions">
-      <button class="header-btn" id="btn-check-update" title="Check for Updates">&#x21BB; Check for Updates</button>
-      <button class="header-btn" id="btn-open-folder" title="Open Downloads Folder">&#x1F4C2; Open Folder</button>
+      <button class="header-btn accent-warn hidden" id="btn-install-ffmpeg" title="Download & Install FFmpeg automatically">&#x2699; Install FFmpeg</button>
+      <button class="header-btn" id="btn-update-engine" title="Update yt-dlp download engine">&#x26A1; Update Engine</button>
+      <button class="header-btn" id="btn-check-update" title="Check for NexDown App Updates">&#x21BB; App Updates</button>
+      <button class="header-btn" id="btn-open-folder" title="Open Downloads Folder">&#x1F4C2; Folder</button>
     </div>
-    <div class="status-dot" id="status-dot" title="Local Server Status"></div>
   </div>
 
-  <!-- Update Banner -->
-  <div id="update-banner">
-    <span id="update-text">Checking for updates...</span>
-    <button class="btn-update" id="btn-update-install">Restart & Install</button>
+  <!-- Top Banner (Updates / Engine Install Progress) -->
+  <div id="top-banner" class="top-banner">
+    <span id="banner-text">Working...</span>
+    <button class="btn-banner" id="btn-banner-action">Restart &amp; Install</button>
   </div>
 
   <div class="dashboard">
-    <!-- Left Panel: Controls -->
+    <!-- Left Panel -->
     <div class="left-panel">
-      
-      <div class="input-section">
-        <div class="input-label">Paste Video or Playlist URL</div>
-        <div class="url-row">
-          <input class="url-input" id="url-input" type="text" placeholder="https://youtube.com/watch?v=..." />
-        </div>
-        
-        <!-- Playlist Range Selection -->
-        <div class="playlist-range-row" id="playlist-range-row">
-          <div class="input-label" style="margin-top: 12px; margin-bottom: 6px;">Playlist items (optional, e.g. 1-5, 8, 12-)</div>
-          <input class="url-input" id="playlist-range-input" type="text" placeholder="e.g. 1-5, 10, 20-25" />
-        </div>
-        
-        <div class="options-row">
-          <select id="sel-format">
-            <option value="mp4">MP4 (Video)</option>
-            <option value="mp3">MP3 (Audio)</option>
-            <option value="webm">WEBM</option>
-          </select>
-          <select id="sel-quality">
-            <option value="best">Best quality</option>
-            <option value="2160">2160p (4K)</option>
-            <option value="1080">1080p</option>
-            <option value="720">720p</option>
-            <option value="480">480p</option>
-            <option value="360">360p</option>
-          </select>
-        </div>
-        
-        <!-- Embed Metadata & Thumbnail option -->
-        <div class="checkbox-row">
-          <label class="checkbox-label">
-            <input type="checkbox" id="chk-embed" checked />
-            Embed Video Metadata & Thumbnail
-          </label>
-        </div>
-        
-        <!-- Download Path Input -->
-        <div style="margin-top: 16px;">
-          <div class="input-label" style="margin-bottom: 6px;">Custom Download Path (optional)</div>
-          <input class="url-input" id="path-input" type="text" placeholder="Default: ~/Downloads/NexDown" style="width: 100%;" />
+      <div class="section-card">
+        <div class="input-label">Video or Playlist URL</div>
+        <div class="input-row">
+          <input class="text-input" id="url-input" type="text" placeholder="Paste YouTube, TikTok, Instagram, Vimeo, or playlist link..." />
+          <button class="btn-subtle" id="btn-paste" type="button" title="Paste from clipboard">&#x1F4CB; Paste</button>
+          <button class="btn-subtle" id="btn-preview" type="button" title="Fetch thumbnail &amp; quality sizes">&#x1F50D; Preview</button>
         </div>
 
-        <!-- YouTube Authentication (Cookies) -->
-        <div class="auth-section">
-          <div class="input-label" style="margin-bottom: 6px;">YouTube Auth / Cookies (fixes "Sign in to confirm you're not a bot")</div>
+        <div id="preview-loading" class="preview-loading">Fetching video details &amp; available sizes...</div>
+
+        <!-- Live Media Preview Card -->
+        <div id="preview-card" class="preview-card">
+          <div class="preview-thumb-wrap">
+            <img id="preview-thumb" class="preview-thumb" alt="Thumbnail" />
+            <span id="preview-duration" class="preview-duration"></span>
+          </div>
+          <div class="preview-meta">
+            <div id="preview-title" class="preview-title"></div>
+            <div class="preview-sub">
+              <span id="preview-uploader"></span>
+              <span id="preview-badge" class="preview-tag hidden"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Playlist Range -->
+        <div class="playlist-range-row" id="playlist-range-row">
+          <div class="input-label">Playlist Items (optional, e.g. 1-5, 8, 12-)</div>
+          <input class="text-input" id="playlist-range-input" type="text" placeholder="Leave blank for all, or enter 1-10, 15, 20-25" />
+        </div>
+
+        <!-- Format / Quality / Audio Bitrate -->
+        <div class="options-row">
+          <select id="sel-format" title="Output Format">
+            <option value="mp4">MP4 (Video)</option>
+            <option value="mp3">MP3 (Audio Only)</option>
+            <option value="webm">WEBM (Video)</option>
+            <option value="mkv">MKV (Video)</option>
+          </select>
+          <select id="sel-quality" title="Video Resolution">
+            <option value="best">Best Quality (Auto)</option>
+            <option value="2160">2160p (4K UHD)</option>
+            <option value="1440">1440p (2K QHD)</option>
+            <option value="1080">1080p (Full HD)</option>
+            <option value="720">720p (HD)</option>
+            <option value="480">480p (SD)</option>
+            <option value="360">360p (Compact)</option>
+          </select>
+          <select id="sel-bitrate" class="hidden" title="MP3 Audio Bitrate">
+            <option value="320">320 kbps (Studio)</option>
+            <option value="192">192 kbps (High)</option>
+            <option value="128">128 kbps (Standard)</option>
+          </select>
+        </div>
+
+        <!-- Pro Checkboxes -->
+        <div class="pro-options">
+          <label class="checkbox-label">
+            <input type="checkbox" id="chk-embed" checked />
+            Embed Metadata &amp; Thumbnail
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="chk-subs" />
+            Embed English Subtitles
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="chk-sponsor" />
+            Skip Sponsors (SponsorBlock)
+          </label>
+        </div>
+
+        <!-- Download Folder -->
+        <div class="field-block">
+          <div class="input-label">Download Folder</div>
+          <div class="input-row">
+            <input class="text-input" id="path-input" type="text" placeholder="Default: ~/Downloads/NexDown" />
+            <button class="btn-subtle" id="btn-browse-folder" type="button">Browse...</button>
+          </div>
+        </div>
+
+        <!-- YouTube Auth / Cookies -->
+        <div class="field-block">
+          <div class="input-label">YouTube Auth / Cookies (Fixes "Sign in to confirm you're not a bot")</div>
           <select id="sel-cookies" style="width: 100%;">
             <option value="none">None (Default — No Cookies)</option>
             <option value="firefox">Firefox (Recommended on Windows)</option>
             <option value="file">cookies.txt File (Best for Chrome / Edge)</option>
-            <option value="chrome">Chrome (May be blocked by Windows encryption)</option>
-            <option value="edge">Edge (May be blocked by Windows encryption)</option>
+            <option value="chrome">Chrome (May fail due to Windows encryption)</option>
+            <option value="edge">Edge (May fail due to Windows encryption)</option>
             <option value="brave">Brave</option>
             <option value="opera">Opera</option>
           </select>
           <div class="cookies-file-row" id="cookies-file-row">
-            <input class="url-input" id="cookies-file-input" type="text" placeholder="Path to exported cookies.txt..." />
-            <button class="btn-browse" id="btn-browse-cookies" type="button">Browse...</button>
+            <input class="text-input" id="cookies-file-input" type="text" placeholder="Path to exported cookies.txt..." />
+            <button class="btn-subtle" id="btn-browse-cookies" type="button">Browse...</button>
           </div>
           <div class="auth-hint" id="auth-hint"></div>
         </div>
-        
+
+        <!-- Download Buttons -->
         <div class="btn-row">
-          <button class="btn-primary"  id="btn-download">&#x2B07; Download Video</button>
+          <button class="btn-primary" id="btn-download">&#x2B07; Download Video</button>
           <button class="btn-playlist" id="btn-playlist">&#x25B6;&#x25B6; Full Playlist</button>
         </div>
-        
-        <!-- Message box -->
+
         <div id="msg-box"></div>
       </div>
-      
     </div>
 
     <!-- Right Panel: Queue -->
     <div class="right-panel">
       <div class="queue-header">
         <span class="queue-title" id="queue-count">0 items</span>
-        <button class="btn-clear-all" id="btn-clear">Clear All</button>
+        <div class="queue-actions">
+          <button class="btn-link" id="btn-clear-done" type="button">Clear Done</button>
+          <button class="btn-link danger" id="btn-clear-all" type="button">Clear All</button>
+        </div>
       </div>
       <div id="queue-list">
         <div class="queue-empty">
           <span class="queue-empty-icon">&#x1F4C2;</span>
-          No downloads yet
+          Paste a link to start downloading
         </div>
       </div>
     </div>
   </div>
 
+  <!-- Footer -->
   <div class="footer">
-    Developed by <span>Ahmad Khan</span> • <span>v1.0.2</span>
+    <div>Developed by <strong>Ahmad Khan</strong> &bull; <strong id="app-version">v2.0.0</strong></div>
+    <div class="footer-right">Native IPC Engine &bull; Tray Background Mode Enabled</div>
   </div>
 
   <script src="dashboard.js"></script>

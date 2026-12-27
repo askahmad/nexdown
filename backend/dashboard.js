@@ -1,103 +1,72 @@
-// ─────────────────────────────────────────────
-//  NexDown — dashboard.js (Electron App UI)
-// ─────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────
+//  NexDown v2.0 — dashboard.js
+//  Pure IPC renderer (contextIsolation: true, zero localhost polling)
+// ─────────────────────────────────────────────────────────────────
 
-const BACKEND = 'http://localhost:7474';
-
-const { ipcRenderer } = require('electron');
+const api = window.nexdown;
 
 // DOM refs
-const statusDot      = document.getElementById('status-dot');
-const urlInput       = document.getElementById('url-input');
-const selFormat      = document.getElementById('sel-format');
-const selQuality     = document.getElementById('sel-quality');
-const btnDownload    = document.getElementById('btn-download');
-const btnPlaylist    = document.getElementById('btn-playlist');
-const btnClear       = document.getElementById('btn-clear');
-const msgBox         = document.getElementById('msg-box');
-const queueList      = document.getElementById('queue-list');
-const queueCount     = document.getElementById('queue-count');
+const enginePill        = document.getElementById('engine-pill');
+const btnInstallFfmpeg  = document.getElementById('btn-install-ffmpeg');
+const btnUpdateEngine   = document.getElementById('btn-update-engine');
+const btnCheckUpdate    = document.getElementById('btn-check-update');
+const btnOpenFolder     = document.getElementById('btn-open-folder');
+const topBanner         = document.getElementById('top-banner');
+const bannerText        = document.getElementById('banner-text');
+const btnBannerAction   = document.getElementById('btn-banner-action');
+const appVersionEl      = document.getElementById('app-version');
 
-const btnOpenFolder  = document.getElementById('btn-open-folder');
-const playlistRangeRow = document.getElementById('playlist-range-row');
+const urlInput          = document.getElementById('url-input');
+const btnPaste          = document.getElementById('btn-paste');
+const btnPreview        = document.getElementById('btn-preview');
+const previewLoading    = document.getElementById('preview-loading');
+const previewCard       = document.getElementById('preview-card');
+const previewThumb      = document.getElementById('preview-thumb');
+const previewDuration   = document.getElementById('preview-duration');
+const previewTitle      = document.getElementById('preview-title');
+const previewUploader   = document.getElementById('preview-uploader');
+const previewBadge      = document.getElementById('preview-badge');
+
+const playlistRangeRow   = document.getElementById('playlist-range-row');
 const playlistRangeInput = document.getElementById('playlist-range-input');
-const chkEmbed       = document.getElementById('chk-embed');
-const pathInput      = document.getElementById('path-input');
-const selCookies     = document.getElementById('sel-cookies');
-const cookiesFileRow = document.getElementById('cookies-file-row');
-const cookiesFileInput = document.getElementById('cookies-file-input');
-const btnBrowseCookies = document.getElementById('btn-browse-cookies');
-const authHint       = document.getElementById('auth-hint');
+const selFormat          = document.getElementById('sel-format');
+const selQuality         = document.getElementById('sel-quality');
+const selBitrate         = document.getElementById('sel-bitrate');
+const chkEmbed           = document.getElementById('chk-embed');
+const chkSubs            = document.getElementById('chk-subs');
+const chkSponsor         = document.getElementById('chk-sponsor');
 
-// ── Update Banner & Manual Check Elements ──
-const updateBanner = document.getElementById('update-banner');
-const updateText = document.getElementById('update-text');
-const btnUpdateInstall = document.getElementById('btn-update-install');
-const btnCheckUpdate = document.getElementById('btn-check-update');
+const pathInput          = document.getElementById('path-input');
+const btnBrowseFolder    = document.getElementById('btn-browse-folder');
+const selCookies         = document.getElementById('sel-cookies');
+const cookiesFileRow     = document.getElementById('cookies-file-row');
+const cookiesFileInput   = document.getElementById('cookies-file-input');
+const btnBrowseCookies   = document.getElementById('btn-browse-cookies');
+const authHint           = document.getElementById('auth-hint');
 
-let updateBannerTimer = null;
+const btnDownload        = document.getElementById('btn-download');
+const btnPlaylist        = document.getElementById('btn-playlist');
+const msgBox             = document.getElementById('msg-box');
 
-if (ipcRenderer) {
-  ipcRenderer.on('update_status', (event, data) => {
-    if (updateBannerTimer) {
-      clearTimeout(updateBannerTimer);
-      updateBannerTimer = null;
-    }
+const queueCount         = document.getElementById('queue-count');
+const queueList          = document.getElementById('queue-list');
+const btnClearDone       = document.getElementById('btn-clear-done');
+const btnClearAll        = document.getElementById('btn-clear-all');
 
-    if (data.status === 'checking') {
-      updateBanner.classList.add('show');
-      updateText.textContent = data.text || 'Checking for updates...';
-      btnUpdateInstall.style.display = 'none';
-      if (btnCheckUpdate) {
-        btnCheckUpdate.disabled = true;
-        btnCheckUpdate.textContent = 'Checking...';
-      }
-    } else if (data.status === 'available' || data.status === 'downloading') {
-      updateBanner.classList.add('show');
-      updateText.textContent = data.text;
-      btnUpdateInstall.style.display = 'none';
-      if (btnCheckUpdate) {
-        btnCheckUpdate.disabled = true;
-        btnCheckUpdate.textContent = 'Downloading...';
-      }
-    } else if (data.status === 'downloaded') {
-      updateBanner.classList.add('show');
-      updateText.textContent = data.text || 'Update ready to install!';
-      btnUpdateInstall.style.display = 'block';
-      if (btnCheckUpdate) {
-        btnCheckUpdate.disabled = false;
-        btnCheckUpdate.innerHTML = '&#x21BB; Check for Updates';
-      }
-    } else if (data.status === 'up-to-date' || data.status === 'info') {
-      updateBanner.classList.add('show');
-      updateText.textContent = data.text;
-      btnUpdateInstall.style.display = 'none';
-      if (btnCheckUpdate) {
-        btnCheckUpdate.disabled = false;
-        btnCheckUpdate.innerHTML = '&#x21BB; Check for Updates';
-      }
-      updateBannerTimer = setTimeout(() => {
-        updateBanner.classList.remove('show');
-      }, 4000);
-    } else {
-      updateBanner.classList.remove('show');
-      if (btnCheckUpdate) {
-        btnCheckUpdate.disabled = false;
-        btnCheckUpdate.innerHTML = '&#x21BB; Check for Updates';
-      }
-    }
-  });
+let queue = [];
+let currentPreview = null;
+let previewDebounce = null;
+let bannerTimer = null;
 
-  if (btnCheckUpdate) {
-    btnCheckUpdate.addEventListener('click', () => {
-      ipcRenderer.send('check-update-manual');
-    });
-  }
-
-  btnUpdateInstall.addEventListener('click', () => {
-    ipcRenderer.send('install-update');
-  });
-}
+const BASE_QUALITY_LABELS = {
+  best: 'Best Quality (Auto)',
+  2160: '2160p (4K UHD)',
+  1440: '1440p (2K QHD)',
+  1080: '1080p (Full HD)',
+  720:  '720p (HD)',
+  480:  '480p (SD)',
+  360:  '360p (Compact)',
+};
 
 const PLAYLIST_PATTERNS = [
   /[?&]list=[A-Za-z0-9_-]+/,
@@ -110,507 +79,11 @@ const PLAYLIST_PATTERNS = [
 ];
 
 function isPlaylistUrl(url) {
-  return PLAYLIST_PATTERNS.some(p => p.test(url));
+  return PLAYLIST_PATTERNS.some((p) => p.test(url));
 }
 
-function updateRangeInputVisibility() {
-  const url = urlInput.value.trim();
-  if (isPlaylistUrl(url)) {
-    playlistRangeRow.classList.add('show');
-  } else {
-    playlistRangeRow.classList.remove('show');
-  }
-}
-
-let queue = [];
-let lastVideoQuality = selQuality.value;
-let backendOnline = false;
-let syncTimer = null;
-const activePolls = new Set();
-
-function updateQualityForFormat() {
-  if (selFormat.value === 'mp3') {
-    if (selQuality.value !== 'best') lastVideoQuality = selQuality.value;
-    selQuality.value = 'best';
-    selQuality.disabled = true;
-  } else {
-    selQuality.disabled = false;
-    if (lastVideoQuality) selQuality.value = lastVideoQuality;
-  }
-}
-
-function updateCookiesUi() {
-  const mode = selCookies ? selCookies.value : 'none';
-  if (cookiesFileRow) {
-    cookiesFileRow.classList.toggle('show', mode === 'file');
-  }
-  if (authHint) {
-    if (mode === 'file') {
-      authHint.textContent = 'Tip: Export cookies from YouTube in Chrome/Edge using the "Get cookies.txt LOCALLY" extension, then click Browse.';
-      authHint.classList.add('show');
-    } else if (mode === 'chrome' || mode === 'edge' || mode === 'brave' || mode === 'opera') {
-      authHint.textContent = 'Note: Newer Chrome/Edge on Windows uses App-Bound Encryption which can block direct cookie reading. If it fails, use Firefox or "cookies.txt File".';
-      authHint.classList.add('show');
-    } else if (mode === 'firefox') {
-      authHint.textContent = 'Make sure you are signed into YouTube in Firefox. Works directly on Windows without encryption blocks.';
-      authHint.classList.add('show');
-    } else {
-      authHint.textContent = '';
-      authHint.classList.remove('show');
-    }
-  }
-}
-
-function getAuthPayload() {
-  return {
-    cookiesBrowser: selCookies ? selCookies.value : 'none',
-    cookiesFile: cookiesFileInput ? cookiesFileInput.value.trim() : '',
-  };
-}
-
-// ── Init ──────────────────────────────────────
-async function init() {
-  updateQualityForFormat();
-  loadQueue();
-  updateCookiesUi();
-  await checkBackend();
-  if (backendOnline) {
-    await syncQueueWithBackend();
-    startQueueSync();
-    resumePollingForActiveJobs();
-  }
-  updateRangeInputVisibility();
-}
-
-// ── Backend health check ──────────────────────
-async function checkBackend() {
-  try {
-    const res = await fetch(`${BACKEND}/ping`);
-    if (res.ok) {
-      backendOnline = true;
-      statusDot.classList.add('online');
-      statusDot.title = 'Local Engine Online ✓';
-    } else throw new Error();
-  } catch {
-    backendOnline = false;
-    statusDot.classList.add('offline');
-    statusDot.title = 'Local Engine Offline';
-    showMsg('Backend offline. Please restart the application.', 'error');
-  }
-}
-
-// ── Download single video ─────────────────────
-btnDownload.addEventListener('click', async () => {
-  const url = urlInput.value.trim();
-  if (!url) { showMsg('Please enter a URL first.', 'error'); return; }
-
-  await startDownload({
-    url,
-    type:    'video',
-    format:  selFormat.value,
-    quality: selQuality.value,
-    embed:   chkEmbed.checked,
-    downloadPath: pathInput.value.trim(),
-    ...getAuthPayload(),
-  });
-});
-
-// ── Download full playlist ────────────────────
-btnPlaylist.addEventListener('click', async () => {
-  const url = urlInput.value.trim();
-  if (!url) { showMsg('Please enter a playlist URL.', 'error'); return; }
-
-  const playlistItems = playlistRangeInput.value.trim();
-  if (playlistItems && !/^[0-9\s,-]+$/.test(playlistItems)) {
-    showMsg('Invalid items range. Use formats like: 1-5, 8, 12-', 'error');
-    return;
-  }
-
-  showMsg('Fetching playlist info...', 'info');
-  btnPlaylist.disabled = true;
-  btnPlaylist.textContent = 'Fetching...';
-
-  try {
-    const res  = await fetch(`${BACKEND}/playlist-info`, {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ url, ...getAuthPayload() }),
-    });
-    const data = await res.json();
-
-    if (!res.ok) throw new Error(data.error || 'Failed to fetch playlist');
-
-    showMsg(`Found ${data.count} videos in "${data.title}". Starting download...`, 'success');
-    await startDownload({
-      url,
-      type:    'playlist',
-      format:  selFormat.value,
-      quality: selQuality.value,
-      title:   data.title,
-      count:   data.count,
-      embed:   chkEmbed.checked,
-      playlistItems: playlistItems || null,
-      downloadPath: pathInput.value.trim(),
-      ...getAuthPayload(),
-    });
-  } catch (err) {
-    showMsg(err.message, 'error');
-  } finally {
-    btnPlaylist.disabled = false;
-    btnPlaylist.textContent = '▶▶ Full Playlist';
-  }
-});
-
-selFormat.addEventListener('change', updateQualityForFormat);
-urlInput.addEventListener('input', updateRangeInputVisibility);
-
-pathInput.addEventListener('input', () => {
-  localStorage.setItem('downloadPath', pathInput.value.trim());
-});
-
-if (selCookies) {
-  selCookies.addEventListener('change', () => {
-    localStorage.setItem('cookiesBrowser', selCookies.value);
-    updateCookiesUi();
-  });
-}
-
-if (cookiesFileInput) {
-  cookiesFileInput.addEventListener('input', () => {
-    localStorage.setItem('cookiesFile', cookiesFileInput.value.trim());
-  });
-}
-
-if (btnBrowseCookies && ipcRenderer) {
-  btnBrowseCookies.addEventListener('click', async () => {
-    const selected = await ipcRenderer.invoke('select-cookies-file');
-    if (selected) {
-      cookiesFileInput.value = selected;
-      localStorage.setItem('cookiesFile', selected);
-    }
-  });
-}
-
-btnOpenFolder.addEventListener('click', async () => {
-  try {
-    const res = await fetch(`${BACKEND}/open-folder`, {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ downloadPath: pathInput.value.trim() }),
-    });
-    if (res.ok) showMsg('Downloads folder opened.', 'success');
-    else throw new Error();
-  } catch {
-    showMsg('Failed to open downloads folder.', 'error');
-  }
-});
-
-// ── Core: start download ──────────────────────
-async function startDownload(job) {
-  const id = Date.now().toString();
-  const item = {
-    id,
-    ...job,
-    status: 'queued',
-    progress: 0,
-    speed: null,
-    downloaded: 0,
-    total: job.count || job.total || null,
-  };
-
-  queue.push(item);
-  saveQueue();
-  renderQueue();
-  showMsg(`Added to queue: ${job.type === 'playlist' ? job.title || 'Playlist' : 'Video'}`, 'success');
-
-  try {
-    const endpoint = job.type === 'playlist' ? '/download-playlist' : '/download';
-    const res = await fetch(`${BACKEND}${endpoint}`, {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ id, ...job }),
-    });
-
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || 'Download failed');
-    }
-    
-    pollProgress(id);
-  } catch (err) {
-    updateItemStatus(id, 'error', 0);
-  }
-}
-
-// ── Polling logic ─────────────────────────────
-function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
-
-async function pollProgress(id) {
-  if (activePolls.has(id)) return;
-  activePolls.add(id);
-
-  const maxAttempts = 3600; // up to 1 hour
-  let attempts = 0;
-
-  while (attempts < maxAttempts) {
-    await sleep(1000);
-    attempts++;
-
-    // check if it's still in the queue and not paused/canceled
-    const item = queue.find(i => i.id === id);
-    if (!item || item.status === 'canceled' || item.status === 'paused' || item.status === 'done' || item.status === 'error') {
-      activePolls.delete(id);
-      break;
-    }
-
-    try {
-      const res  = await fetch(`${BACKEND}/progress/${id}`);
-      const data = await res.json();
-
-      updateItemStatus(id, data.status, data.progress, data.downloaded, data.speed, data.total, data.error);
-
-      if (['done', 'error', 'canceled', 'paused'].includes(data.status)) {
-        activePolls.delete(id);
-        break;
-      }
-    } catch {
-      // Backend busy
-    }
-  }
-}
-
-function resumePollingForActiveJobs() {
-  queue.forEach(item => {
-    if (item.status === 'queued' || item.status === 'downloading') {
-      pollProgress(item.id);
-    }
-  });
-}
-
-function updateItemStatus(id, status, progress, downloaded = 0, speed = null, total = null, error = null) {
-  const item = queue.find(i => i.id === id);
-  if (!item) return;
-
-  item.status = status;
-  if (error) item.error = error;
-  if (Number.isFinite(progress)) item.progress = Math.round(progress);
-  if (Number.isFinite(downloaded)) item.downloaded = downloaded;
-  if (Number.isFinite(speed)) item.speed = speed;
-  if (Number.isFinite(total)) {
-    item.total = total;
-    if (!item.count) item.count = total;
-  }
-  if (status === 'done') item.progress = 100;
-  
-  saveQueue();
-  renderQueue();
-}
-
-// ── Queue persistence (localStorage) ──────────
-function loadQueue() {
-  const savedQueue = localStorage.getItem('queue');
-  if (savedQueue) {
-    try { queue = JSON.parse(savedQueue); } catch(e) { queue = []; }
-  }
-  
-  const savedPath = localStorage.getItem('downloadPath');
-  if (savedPath) pathInput.value = savedPath;
-
-  const savedCookiesBrowser = localStorage.getItem('cookiesBrowser');
-  if (savedCookiesBrowser && selCookies) selCookies.value = savedCookiesBrowser;
-
-  const savedCookiesFile = localStorage.getItem('cookiesFile');
-  if (savedCookiesFile && cookiesFileInput) cookiesFileInput.value = savedCookiesFile;
-  
-  renderQueue();
-}
-
-function saveQueue() {
-  localStorage.setItem('queue', JSON.stringify(queue));
-}
-
-// ── Queue Operations ──────────────────────────
-async function cancelJob(id) {
-  try {
-    await fetch(`${BACKEND}/cancel/${id}`, { method: 'POST' });
-  } catch {}
-}
-
-async function handleRemove(id) {
-  const item = queue.find(i => i.id === id);
-  if (!item) return;
-
-  if (item.status === 'downloading' || item.status === 'queued') {
-    await cancelJob(id);
-    updateItemStatus(id, 'canceled', item.progress);
-    return;
-  }
-
-  queue = queue.filter(i => i.id !== id);
-  saveQueue();
-  renderQueue();
-}
-
-async function pauseJob(id) {
-  try {
-    const res = await fetch(`${BACKEND}/pause/${id}`, { method: 'POST' });
-    if (res.ok) {
-      updateItemStatus(id, 'paused', null);
-      showMsg('Download paused.', 'success');
-    }
-  } catch {
-    showMsg('Failed to pause.', 'error');
-  }
-}
-
-async function resumeJob(id) {
-  try {
-    const res = await fetch(`${BACKEND}/resume/${id}`, { method: 'POST' });
-    if (res.ok) {
-      updateItemStatus(id, 'queued', null);
-      showMsg('Download resumed.', 'success');
-      
-      const item = queue.find(i => i.id === id);
-      if (item) {
-        // Send a post request just like startDownload to backend to actually resume download if needed, 
-        // though /resume should handle it on backend if backend supports it.
-        // Assuming /resume sets backend status, we just need to poll again.
-        pollProgress(id);
-      }
-    }
-  } catch {
-    showMsg('Failed to resume.', 'error');
-  }
-}
-
-async function retryJob(id) {
-  const item = queue.find(i => i.id === id);
-  if (!item) return;
-
-  const auth = getAuthPayload();
-  try {
-    const res = await fetch(`${BACKEND}/retry/${id}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...auth, downloadPath: pathInput.value.trim() }),
-    });
-    if (res.ok) {
-      item.error = null;
-      updateItemStatus(id, 'queued', 0);
-      showMsg('Retrying download...', 'info');
-      pollProgress(id);
-      return;
-    }
-  } catch {}
-
-  // Fallback if backend restarted and no longer has this job in memory
-  queue = queue.filter(i => i.id !== id);
-  saveQueue();
-  await startDownload({
-    url: item.url,
-    type: item.type || 'video',
-    format: item.format || selFormat.value,
-    quality: item.quality || selQuality.value,
-    title: item.title,
-    count: item.count,
-    embed: item.embed !== undefined ? item.embed : chkEmbed.checked,
-    playlistItems: item.playlistItems || null,
-    downloadPath: pathInput.value.trim(),
-    ...auth,
-  });
-}
-
-queueList.addEventListener('click', async (event) => {
-  const removeBtn = event.target.closest('.q-remove');
-  if (removeBtn) {
-    const id = removeBtn.dataset.id;
-    if (id) await handleRemove(id);
-    return;
-  }
-
-  const pauseBtn = event.target.closest('.btn-pause');
-  if (pauseBtn) {
-    const id = pauseBtn.dataset.id;
-    if (id) await pauseJob(id);
-    return;
-  }
-
-  const resumeBtn = event.target.closest('.btn-resume');
-  if (resumeBtn) {
-    const id = resumeBtn.dataset.id;
-    if (id) await resumeJob(id);
-    return;
-  }
-
-  const retryBtn = event.target.closest('.btn-retry');
-  if (retryBtn) {
-    const id = retryBtn.dataset.id;
-    if (id) await retryJob(id);
-    return;
-  }
-});
-
-btnClear.addEventListener('click', () => {
-  queue = [];
-  saveQueue();
-  renderQueue();
-});
-
-// ── Sync queue status from backend ──────────
-async function syncQueueWithBackend() {
-  if (!backendOnline || queue.length === 0) return;
-
-  try {
-    const res = await fetch(`${BACKEND}/jobs`);
-    if (!res.ok) return;
-    const jobs = await res.json();
-
-    let changed = false;
-    for (const item of queue) {
-      const job = jobs[item.id];
-      if (!job) continue;
-
-      if (job.status && job.status !== item.status) {
-        item.status = job.status;
-        changed = true;
-      }
-      if (job.error && job.error !== item.error) {
-        item.error = job.error;
-        changed = true;
-      }
-      if (Number.isFinite(job.progress) && Math.round(job.progress) !== item.progress) {
-        item.progress = Math.round(job.progress);
-        changed = true;
-      }
-      if (Number.isFinite(job.downloaded) && job.downloaded !== item.downloaded) {
-        item.downloaded = job.downloaded;
-        changed = true;
-      }
-      if (Number.isFinite(job.total) && job.total !== item.total) {
-        item.total = job.total;
-        if (!item.count) item.count = job.total;
-        changed = true;
-      }
-      if (Number.isFinite(job.speed) && job.speed !== item.speed) {
-        item.speed = job.speed;
-        changed = true;
-      }
-      if (job.status === 'done' && item.progress !== 100) {
-        item.progress = 100;
-        changed = true;
-      }
-    }
-
-    if (changed) {
-      saveQueue();
-      renderQueue();
-    }
-  } catch {}
-}
-
-function startQueueSync() {
-  if (syncTimer) return;
-  syncTimer = setInterval(syncQueueWithBackend, 2000);
+function isValidUrl(url) {
+  return /^https?:\/\/[^\s]+/i.test(url);
 }
 
 function escapeHtml(str) {
@@ -621,93 +94,535 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-// ── Render queue ────────────────────────────
+function showMsg(text, type = 'info') {
+  msgBox.textContent = text;
+  msgBox.className = type;
+  clearTimeout(msgBox._t);
+  if (type !== 'error') {
+    msgBox._t = setTimeout(() => { msgBox.className = ''; }, 4500);
+  }
+}
+
+function showBanner(text, { showAction = false, autoHideMs = 0 } = {}) {
+  clearTimeout(bannerTimer);
+  bannerText.textContent = text;
+  btnBannerAction.style.display = showAction ? 'inline-block' : 'none';
+  topBanner.classList.add('show');
+  if (autoHideMs > 0) {
+    bannerTimer = setTimeout(() => topBanner.classList.remove('show'), autoHideMs);
+  }
+}
+
+function hideBanner() {
+  clearTimeout(bannerTimer);
+  topBanner.classList.remove('show');
+}
+
+// ── Engine Status UI ──────────────────────────────────────────────
+function renderEngineStatus(status) {
+  if (!status) return;
+  const ver = status.ytDlpVersion ? `yt-dlp ${status.ytDlpVersion}` : 'yt-dlp ready';
+
+  if (status.ffmpegAvailable) {
+    enginePill.className = 'engine-pill';
+    enginePill.textContent = `${ver} • FFmpeg ✓`;
+    enginePill.title = 'Download engine and FFmpeg are ready';
+    btnInstallFfmpeg.classList.add('hidden');
+  } else {
+    enginePill.className = 'engine-pill warn';
+    enginePill.textContent = `${ver} • FFmpeg Missing`;
+    enginePill.title = 'Click Install FFmpeg for 1080p/4K MP4 merging and MP3 conversion';
+    btnInstallFfmpeg.classList.remove('hidden');
+  }
+
+  if (!pathInput.value && status.defaultDownloadDir) {
+    pathInput.placeholder = `Default: ${status.defaultDownloadDir}`;
+  }
+}
+
+async function handleInstallFfmpeg() {
+  btnInstallFfmpeg.disabled = true;
+  btnInstallFfmpeg.textContent = 'Installing...';
+  showBanner('Starting FFmpeg download...');
+
+  const res = await api.installFfmpeg();
+  if (res.ok) {
+    renderEngineStatus(res.status);
+    showBanner('FFmpeg installed successfully! HD merging and MP3 conversion are now ready.', { autoHideMs: 4500 });
+  } else {
+    hideBanner();
+    showMsg(`FFmpeg install failed: ${res.error}`, 'error');
+    btnInstallFfmpeg.disabled = false;
+    btnInstallFfmpeg.innerHTML = '&#x2699; Install FFmpeg';
+  }
+}
+
+btnInstallFfmpeg.addEventListener('click', handleInstallFfmpeg);
+enginePill.addEventListener('click', () => {
+  if (enginePill.classList.contains('warn') && !btnInstallFfmpeg.disabled) {
+    handleInstallFfmpeg();
+  }
+});
+
+btnUpdateEngine.addEventListener('click', async () => {
+  btnUpdateEngine.disabled = true;
+  btnUpdateEngine.textContent = 'Updating...';
+  showBanner('Checking for yt-dlp engine updates...');
+
+  const res = await api.updateEngine();
+  btnUpdateEngine.disabled = false;
+  btnUpdateEngine.innerHTML = '&#x26A1; Update Engine';
+
+  if (res.ok) {
+    renderEngineStatus(res.status);
+    showBanner(res.message, { autoHideMs: 4000 });
+  } else {
+    hideBanner();
+    showMsg(`Engine update failed: ${res.error}`, 'error');
+  }
+});
+
+// ── App Auto-Updater Events ───────────────────────────────────────
+api.onUpdateStatus((data) => {
+  if (data.status === 'checking') {
+    showBanner(data.text || 'Checking for app updates...');
+    btnCheckUpdate.disabled = true;
+    btnCheckUpdate.textContent = 'Checking...';
+  } else if (data.status === 'available' || data.status === 'downloading') {
+    showBanner(data.text);
+    btnCheckUpdate.disabled = true;
+    btnCheckUpdate.textContent = 'Downloading...';
+  } else if (data.status === 'downloaded') {
+    showBanner(data.text || 'Update ready to install!', { showAction: true });
+    btnCheckUpdate.disabled = false;
+    btnCheckUpdate.innerHTML = '&#x21BB; App Updates';
+  } else if (data.status === 'up-to-date' || data.status === 'info') {
+    showBanner(data.text, { autoHideMs: 4000 });
+    btnCheckUpdate.disabled = false;
+    btnCheckUpdate.innerHTML = '&#x21BB; App Updates';
+  } else {
+    hideBanner();
+    btnCheckUpdate.disabled = false;
+    btnCheckUpdate.innerHTML = '&#x21BB; App Updates';
+  }
+});
+
+api.onEngineProgress((prog) => {
+  if (prog?.message) {
+    showBanner(prog.message);
+  }
+});
+
+btnCheckUpdate.addEventListener('click', () => api.checkForUpdates());
+btnBannerAction.addEventListener('click', () => api.installUpdate());
+
+// ── Preferences Persistence ───────────────────────────────────────
+function loadPreferences() {
+  const savedPath = localStorage.getItem('downloadPath');
+  if (savedPath) pathInput.value = savedPath;
+
+  const savedCookiesBrowser = localStorage.getItem('cookiesBrowser');
+  if (savedCookiesBrowser) selCookies.value = savedCookiesBrowser;
+
+  const savedCookiesFile = localStorage.getItem('cookiesFile');
+  if (savedCookiesFile) cookiesFileInput.value = savedCookiesFile;
+
+  const savedFormat = localStorage.getItem('format');
+  if (savedFormat) selFormat.value = savedFormat;
+
+  const savedBitrate = localStorage.getItem('audioBitrate');
+  if (savedBitrate) selBitrate.value = savedBitrate;
+
+  if (localStorage.getItem('embed') !== null) chkEmbed.checked = localStorage.getItem('embed') === 'true';
+  if (localStorage.getItem('subtitles') !== null) chkSubs.checked = localStorage.getItem('subtitles') === 'true';
+  if (localStorage.getItem('sponsorBlock') !== null) chkSponsor.checked = localStorage.getItem('sponsorBlock') === 'true';
+}
+
+function getAuthPayload() {
+  return {
+    cookiesBrowser: selCookies.value,
+    cookiesFile: cookiesFileInput.value.trim(),
+  };
+}
+
+function updateFormatUi() {
+  const isAudio = selFormat.value === 'mp3';
+  selQuality.classList.toggle('hidden', isAudio);
+  selBitrate.classList.toggle('hidden', !isAudio);
+}
+
+function updateCookiesUi() {
+  const mode = selCookies.value;
+  cookiesFileRow.classList.toggle('show', mode === 'file');
+
+  if (mode === 'file') {
+    authHint.textContent = 'Tip: Export cookies from YouTube in Chrome/Edge using "Get cookies.txt LOCALLY", then click Browse.';
+    authHint.classList.add('show');
+  } else if (['chrome', 'edge', 'brave', 'opera'].includes(mode)) {
+    authHint.textContent = 'Note: Newer Chrome/Edge on Windows uses App-Bound Encryption. If it fails, switch to Firefox or "cookies.txt File".';
+    authHint.classList.add('show');
+  } else if (mode === 'firefox') {
+    authHint.textContent = 'Sign in to YouTube inside Firefox. Works directly on Windows without encryption blocks.';
+    authHint.classList.add('show');
+  } else {
+    authHint.textContent = '';
+    authHint.classList.remove('show');
+  }
+}
+
+function updateRangeInputVisibility() {
+  playlistRangeRow.classList.toggle('show', isPlaylistUrl(urlInput.value.trim()));
+}
+
+function resetQualityLabels() {
+  for (const opt of selQuality.options) {
+    if (BASE_QUALITY_LABELS[opt.value]) {
+      opt.textContent = BASE_QUALITY_LABELS[opt.value];
+    }
+  }
+}
+
+// ── Live Media Preview ────────────────────────────────────────────
+function clearPreview() {
+  currentPreview = null;
+  previewCard.classList.remove('show');
+  previewLoading.classList.remove('show');
+  resetQualityLabels();
+}
+
+async function runPreview() {
+  const url = urlInput.value.trim();
+  if (!isValidUrl(url)) {
+    clearPreview();
+    return;
+  }
+
+  previewLoading.classList.add('show');
+  btnPreview.disabled = true;
+
+  const res = await api.fetchMediaInfo({ url, ...getAuthPayload() });
+  previewLoading.classList.remove('show');
+  btnPreview.disabled = false;
+
+  // Ignore stale response if URL changed while loading
+  if (urlInput.value.trim() !== url) return;
+
+  if (!res.ok) {
+    clearPreview();
+    if (/sign in|cookies/i.test(res.error || '')) {
+      showMsg(res.error, 'error');
+    }
+    return;
+  }
+
+  const info = res.data;
+  currentPreview = info;
+
+  previewTitle.textContent = info.title || url;
+  previewUploader.textContent = info.uploader || '';
+  if (info.thumbnail) {
+    previewThumb.src = info.thumbnail;
+    previewThumb.style.display = 'block';
+  } else {
+    previewThumb.style.display = 'none';
+  }
+
+  if (info.isPlaylist) {
+    previewDuration.textContent = `${info.count || '?'} videos`;
+    previewBadge.textContent = 'Playlist';
+    previewBadge.classList.remove('hidden');
+    resetQualityLabels();
+  } else {
+    previewDuration.textContent = info.durationString || '';
+    previewBadge.textContent = info.availableHeights?.length ? `Up to ${info.availableHeights[0]}p` : 'Video';
+    previewBadge.classList.remove('hidden');
+
+    // Annotate quality dropdown with approximate file sizes
+    resetQualityLabels();
+    if (info.qualitySizes) {
+      for (const opt of selQuality.options) {
+        const h = Number(opt.value);
+        if (h && Object.prototype.hasOwnProperty.call(info.qualitySizes, h)) {
+          const mb = info.qualitySizes[h];
+          opt.textContent = mb ? `${BASE_QUALITY_LABELS[opt.value]} (~${mb} MB)` : BASE_QUALITY_LABELS[opt.value];
+        }
+      }
+    }
+  }
+
+  previewCard.classList.add('show');
+}
+
+urlInput.addEventListener('input', () => {
+  updateRangeInputVisibility();
+  clearTimeout(previewDebounce);
+  const val = urlInput.value.trim();
+  if (!val) {
+    clearPreview();
+    return;
+  }
+  if (isValidUrl(val)) {
+    previewDebounce = setTimeout(runPreview, 650);
+  }
+});
+
+btnPreview.addEventListener('click', runPreview);
+
+btnPaste.addEventListener('click', async () => {
+  const text = await api.readClipboard();
+  if (!text) {
+    showMsg('Clipboard is empty.', 'info');
+    return;
+  }
+  urlInput.value = text;
+  updateRangeInputVisibility();
+  if (isValidUrl(text)) {
+    runPreview();
+  }
+});
+
+// ── Preferences Listeners ─────────────────────────────────────────
+selFormat.addEventListener('change', () => {
+  localStorage.setItem('format', selFormat.value);
+  updateFormatUi();
+});
+selBitrate.addEventListener('change', () => localStorage.setItem('audioBitrate', selBitrate.value));
+chkEmbed.addEventListener('change', () => localStorage.setItem('embed', String(chkEmbed.checked)));
+chkSubs.addEventListener('change', () => localStorage.setItem('subtitles', String(chkSubs.checked)));
+chkSponsor.addEventListener('change', () => localStorage.setItem('sponsorBlock', String(chkSponsor.checked)));
+
+pathInput.addEventListener('input', () => localStorage.setItem('downloadPath', pathInput.value.trim()));
+btnBrowseFolder.addEventListener('click', async () => {
+  const selected = await api.selectDownloadFolder();
+  if (selected) {
+    pathInput.value = selected;
+    localStorage.setItem('downloadPath', selected);
+  }
+});
+
+selCookies.addEventListener('change', () => {
+  localStorage.setItem('cookiesBrowser', selCookies.value);
+  updateCookiesUi();
+});
+cookiesFileInput.addEventListener('input', () => localStorage.setItem('cookiesFile', cookiesFileInput.value.trim()));
+btnBrowseCookies.addEventListener('click', async () => {
+  const selected = await api.selectCookiesFile();
+  if (selected) {
+    cookiesFileInput.value = selected;
+    localStorage.setItem('cookiesFile', selected);
+  }
+});
+
+btnOpenFolder.addEventListener('click', async () => {
+  await api.openFolder(pathInput.value.trim());
+});
+
+// ── Start Downloads ───────────────────────────────────────────────
+btnDownload.addEventListener('click', async () => {
+  const url = urlInput.value.trim();
+  if (!url) {
+    showMsg('Please paste a video URL first.', 'error');
+    return;
+  }
+
+  const hasMatchingPreview = currentPreview && currentPreview.url === url && !currentPreview.isPlaylist;
+  await api.startDownload({
+    url,
+    type: 'video',
+    title: hasMatchingPreview ? currentPreview.title : url,
+    thumbnail: hasMatchingPreview ? currentPreview.thumbnail : null,
+    format: selFormat.value,
+    quality: selQuality.value,
+    audioBitrate: selBitrate.value,
+    embed: chkEmbed.checked,
+    subtitles: chkSubs.checked,
+    sponsorBlock: chkSponsor.checked,
+    downloadPath: pathInput.value.trim(),
+    ...getAuthPayload(),
+  });
+
+  showMsg(`Added to queue: ${hasMatchingPreview ? currentPreview.title : 'Video'}`, 'success');
+});
+
+btnPlaylist.addEventListener('click', async () => {
+  const url = urlInput.value.trim();
+  if (!url) {
+    showMsg('Please paste a playlist URL first.', 'error');
+    return;
+  }
+
+  const playlistItems = playlistRangeInput.value.trim();
+  if (playlistItems && !/^[0-9\s,-]+$/.test(playlistItems)) {
+    showMsg('Invalid items range. Use formats like: 1-5, 8, 12-', 'error');
+    return;
+  }
+
+  btnPlaylist.disabled = true;
+  btnPlaylist.textContent = 'Fetching...';
+  showMsg('Fetching playlist info...', 'info');
+
+  const res = await api.getPlaylistInfo({ url, ...getAuthPayload() });
+  btnPlaylist.disabled = false;
+  btnPlaylist.innerHTML = '&#x25B6;&#x25B6; Full Playlist';
+
+  if (!res.ok) {
+    showMsg(res.error || 'Failed to fetch playlist info.', 'error');
+    return;
+  }
+
+  const { title, count } = res.data;
+  await api.startDownload({
+    url,
+    type: 'playlist',
+    title,
+    count,
+    thumbnail: currentPreview?.url === url ? currentPreview.thumbnail : null,
+    format: selFormat.value,
+    quality: selQuality.value,
+    audioBitrate: selBitrate.value,
+    embed: chkEmbed.checked,
+    subtitles: chkSubs.checked,
+    sponsorBlock: chkSponsor.checked,
+    playlistItems: playlistItems || null,
+    downloadPath: pathInput.value.trim(),
+    ...getAuthPayload(),
+  });
+
+  showMsg(`Found ${count} videos in "${title}". Added to queue!`, 'success');
+});
+
+// ── Queue Actions & Real-Time Rendering ───────────────────────────
+queueList.addEventListener('click', async (event) => {
+  const btn = event.target.closest('button[data-action]');
+  if (!btn) return;
+
+  const { action, id, path: filePath } = btn.dataset;
+  if (action === 'pause') {
+    await api.pauseJob(id);
+  } else if (action === 'resume' || action === 'retry') {
+    await api.resumeJob(id, { ...getAuthPayload(), downloadPath: pathInput.value.trim() });
+  } else if (action === 'remove') {
+    await api.removeJob(id);
+  } else if (action === 'locate') {
+    await api.showInFolder(filePath);
+  } else if (action === 'play') {
+    const res = await api.openFile(filePath);
+    if (!res.ok) showMsg(res.error || 'File not found.', 'error');
+  }
+});
+
+btnClearDone.addEventListener('click', () => api.clearQueue('done'));
+btnClearAll.addEventListener('click', () => api.clearQueue('all'));
+
+function badgeText(item) {
+  if (item.status === 'downloading') return item.phase || 'Downloading';
+  if (item.status === 'done')        return '✓ Done';
+  if (item.status === 'error')       return '✗ Error';
+  if (item.status === 'canceled')    return 'Canceled';
+  if (item.status === 'paused')      return 'Paused';
+  return 'Queued';
+}
+
 function renderQueue() {
   queueCount.textContent = `${queue.length} item${queue.length !== 1 ? 's' : ''}`;
 
   if (queue.length === 0) {
     queueList.innerHTML = `
       <div class="queue-empty">
-        <span class="queue-empty-icon">📁</span>
-        No downloads yet
+        <span class="queue-empty-icon">&#x1F4C2;</span>
+        Paste a link to start downloading
       </div>`;
     return;
   }
 
-  queueList.innerHTML = queue.map(item => {
+  queueList.innerHTML = queue.map((item) => {
     const isAudio = item.format === 'mp3';
-    const icon = item.type === 'playlist' ? (isAudio ? '🎵' : '🎬') : (isAudio ? '🎵' : '🎬');
-    const speedText = item.speed ? formatSpeed(item.speed) : '';
-    const totalVideos = item.type === 'playlist' ? (item.total || item.count) : null;
-    const downloaded = Number.isFinite(item.downloaded) ? item.downloaded : 0;
-    const displayDownloaded = item.status === 'done' && totalVideos ? totalVideos : downloaded;
-    const remaining = totalVideos ? Math.max(totalVideos - displayDownloaded, 0) : null;
+    const icon = isAudio ? '🎵' : '🎬';
+    const fmtLabel = isAudio
+      ? `MP3 • ${item.audioBitrate || '320'}kbps`
+      : `${(item.format || 'mp4').toUpperCase()} • ${item.quality === 'best' ? 'Best' : `${item.quality}p`}`;
 
-    const leftText = item.type === 'playlist'
-      ? `${displayDownloaded}/${totalVideos || '?'} videos${remaining !== null ? ` • ${remaining} rem` : ''}`
-      : (speedText || '');
-    const rightText = `${item.progress}%`;
+    const statsParts = [];
+    if (item.type === 'playlist' && item.total) {
+      statsParts.push(`${item.downloaded || 0}/${item.total} videos`);
+    }
+    if (item.totalSize) statsParts.push(item.totalSize);
+    if (Number.isFinite(item.speed) && item.speed > 0) statsParts.push(`${item.speed.toFixed(2)} MB/s`);
+    if (item.eta) statsParts.push(`ETA ${item.eta}`);
+    const leftStats = statsParts.join(' • ');
 
-    let actionBtn = '';
+    let actionBtns = '';
     if (item.status === 'downloading' || item.status === 'queued') {
-      actionBtn = `<button class="q-btn btn-pause" type="button" data-id="${item.id}" title="Pause">⏸</button>`;
+      actionBtns += `<button class="q-btn" data-action="pause" data-id="${escapeHtml(item.id)}" title="Pause">⏸</button>`;
     } else if (item.status === 'paused') {
-      actionBtn = `<button class="q-btn btn-resume" type="button" data-id="${item.id}" title="Resume">▶</button>`;
+      actionBtns += `<button class="q-btn success" data-action="resume" data-id="${escapeHtml(item.id)}" title="Resume">▶</button>`;
     } else if (item.status === 'error' || item.status === 'canceled') {
-      actionBtn = `<button class="q-btn btn-retry" type="button" data-id="${item.id}" title="Retry">↻</button>`;
+      actionBtns += `<button class="q-btn" data-action="retry" data-id="${escapeHtml(item.id)}" title="Retry with current settings">↻</button>`;
+    } else if (item.status === 'done') {
+      const target = item.filePath || item.downloadDir || '';
+      if (item.type !== 'playlist' && item.filePath) {
+        actionBtns += `<button class="q-btn success" data-action="play" data-path="${escapeHtml(target)}" title="Play file">▶</button>`;
+      }
+      actionBtns += `<button class="q-btn" data-action="locate" data-path="${escapeHtml(target)}" title="Show in folder">📂</button>`;
     }
 
+    const thumbHtml = item.thumbnail
+      ? `<img class="q-thumb" src="${escapeHtml(item.thumbnail)}" alt="" />`
+      : `<span class="q-icon">${icon}</span>`;
+
     return `
-    <div class="q-item" id="qi-${item.id}">
-      <div class="q-top">
-        <span class="q-icon">${icon}</span>
-        <span class="q-name">${escapeHtml(item.title || item.url)}</span>
-        <span class="q-badge ${item.status}">${badgeText(item)}</span>
-        <div style="display: flex; align-items: center; gap: 4px;">
-          ${actionBtn}
-          <button class="q-remove" type="button" data-id="${item.id}">✕</button>
+      <div class="q-item">
+        <div class="q-top">
+          ${thumbHtml}
+          <div class="q-info">
+            <div class="q-name" title="${escapeHtml(item.title || item.url)}">${escapeHtml(item.title || item.url)}</div>
+            <div class="q-meta-line">${escapeHtml(fmtLabel)}</div>
+          </div>
+          <span class="q-badge ${escapeHtml(item.status)}">${escapeHtml(badgeText(item))}</span>
+          <div class="q-controls">
+            ${actionBtns}
+            <button class="q-btn danger" data-action="remove" data-id="${escapeHtml(item.id)}" title="Remove">✕</button>
+          </div>
         </div>
+        ${['downloading', 'done', 'paused', 'canceled'].includes(item.status) ? `
+          <div class="q-progress-wrap">
+            <div class="q-progress-bar ${item.status === 'done' ? 'done' : ''}" style="width:${item.progress || 0}%"></div>
+          </div>
+          <div class="q-sub">
+            <span>${escapeHtml(leftStats || (item.status === 'done' ? 'Saved' : ''))}</span>
+            <span>${item.progress || 0}%</span>
+          </div>` : ''}
+        ${item.status === 'error' ? `
+          <div class="q-error">⚠ ${escapeHtml(item.error || 'Download failed')}</div>` : ''}
       </div>
-      ${['downloading', 'done', 'canceled', 'paused'].includes(item.status) ? `
-        <div class="q-progress-wrap">
-          <div class="q-progress-bar" style="width:${item.progress}%"></div>
-        </div>
-        <div class="q-sub">
-          <span>${leftText}</span>
-          <span>${rightText}</span>
-        </div>` : ''}
-      ${item.status === 'error' ? `
-        <div class="q-sub" style="color: #ef4444; font-size: 11px; margin-top: 4px; line-height: 1.3;">
-          <span>⚠ ${escapeHtml(item.error || 'Video unavailable, deleted, or unsupported')}</span>
-        </div>` : ''}
-    </div>
-  `;
+    `;
   }).join('');
 }
 
-function badgeText(item) {
-  if (item.status === 'downloading') return 'Downloading';
-  if (item.status === 'done')        return '✓ Done';
-  if (item.status === 'error')       return '✗ Error';
-  if (item.status === 'canceled')    return 'Canceled';
-  if (item.status === 'paused')      return 'Paused';
-  if (item.type   === 'playlist')    return 'Playlist';
-  return 'Queued';
-}
+api.onQueueUpdate((items) => {
+  queue = Array.isArray(items) ? items : [];
+  renderQueue();
+});
 
-function formatSpeed(speed) {
-  const val = Number(speed);
-  if (!Number.isFinite(val) || val <= 0) return '';
-  return `${val.toFixed(2)} MB/s`;
-}
+// ── Boot ──────────────────────────────────────────────────────────
+async function init() {
+  loadPreferences();
+  updateFormatUi();
+  updateCookiesUi();
+  updateRangeInputVisibility();
 
-function showMsg(text, type = 'info') {
-  msgBox.textContent  = text;
-  msgBox.className    = type;
-  clearTimeout(msgBox._t);
-  if (type !== 'error') {
-    msgBox._t = setTimeout(() => { msgBox.className = ''; }, 4000);
+  const [appInfo, engineStatus, savedQueue] = await Promise.all([
+    api.getAppInfo(),
+    api.getEngineStatus(),
+    api.getQueue(),
+  ]);
+
+  if (appInfo?.version) {
+    appVersionEl.textContent = `v${appInfo.version}`;
   }
+  renderEngineStatus(engineStatus);
+  queue = Array.isArray(savedQueue) ? savedQueue : [];
+  renderQueue();
 }
 
 init();
