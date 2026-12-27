@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, ipcMain } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, dialog } = require('electron');
 const path = require('path');
 
 let autoUpdater = null;
@@ -22,10 +22,10 @@ let mainWindow;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 850,
-    height: 650,
-    minWidth: 700,
-    minHeight: 500,
+    width: 880,
+    height: 720,
+    minWidth: 720,
+    minHeight: 560,
     title: 'NexDown Desktop',
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: {
@@ -45,6 +45,21 @@ function createWindow() {
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: 'deny' };
+  });
+
+  // ── Native File Picker for cookies.txt ──
+  ipcMain.removeHandler('select-cookies-file');
+  ipcMain.handle('select-cookies-file', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Select Netscape cookies.txt File',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Cookies File (*.txt)', extensions: ['txt'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    return result.filePaths[0];
   });
 
   // ── Auto-Updater Events ──

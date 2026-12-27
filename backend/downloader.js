@@ -62,7 +62,7 @@ if (fs.existsSync(localYtDlp)) {
 let ffmpegBinDir = null;
 if (wingetLinks && fs.existsSync(wingetLinks)) {
   const ytDlpLink = path.join(wingetLinks, 'yt-dlp.exe');
-  if (fs.existsSync(ytDlpLink)) ytDlpBin = ytDlpLink;
+  if (!ytDlpBin && fs.existsSync(ytDlpLink)) ytDlpBin = ytDlpLink;
   const ffmpegLink = path.join(wingetLinks, 'ffmpeg.exe');
   if (fs.existsSync(ffmpegLink)) ffmpegBinDir = wingetLinks;
 }
@@ -97,18 +97,59 @@ const FFMPEG_DIR = process.env.FFMPEG_LOCATION && fs.existsSync(process.env.FFMP
 
 function spawnYtDlp(args) {
   const bin = YTDLP_BIN || 'yt-dlp';
-  return spawn(bin, args, { windowsHide: true });
+  return spawn(bin, args, {
+    windowsHide: true,
+    env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+  });
 }
 
 function withFfmpeg(args) {
   return FFMPEG_DIR ? ['--ffmpeg-location', FFMPEG_DIR, ...args] : args;
 }
 
+const VALID_COOKIE_BROWSERS = new Set([
+  'firefox', 'chrome', 'edge', 'brave', 'opera', 'vivaldi', 'chromium', 'safari',
+]);
+
+function buildAuthArgs({ cookiesBrowser = 'none', cookiesFile = '' } = {}) {
+  const mode = (cookiesBrowser || 'none').trim().toLowerCase();
+  if (mode === 'file') {
+    const filePath = (cookiesFile || '').trim();
+    if (!filePath) {
+      throw new Error('Please select a cookies.txt file under YouTube Auth, or change the auth mode.');
+    }
+    if (!fs.existsSync(filePath)) {
+      throw new Error(`Cookies file not found: ${filePath}`);
+    }
+    return ['--cookies', filePath];
+  }
+  if (VALID_COOKIE_BROWSERS.has(mode)) {
+    return ['--cookies-from-browser', mode];
+  }
+  return [];
+}
+
+function formatYtDlpError(rawError, { cookiesBrowser = 'none' } = {}) {
+  const msg = (rawError || '').trim();
+  if (!msg) return '';
+
+  if (/sign in to confirm/i.test(msg)) {
+    return 'YouTube requires sign-in verification. Under "YouTube Auth (Cookies)", select Firefox (recommended on Windows) or a cookies.txt file, then retry.';
+  }
+  if (/could not copy .* cookie database|dpapi|app-bound|failed to decrypt/i.test(msg)) {
+    return `Could not read cookies from ${cookiesBrowser || 'browser'} (Windows Chrome/Edge blocks external cookie access). Select "Firefox" or "cookies.txt File" under YouTube Auth instead.`;
+  }
+  if (/could not find .* cookies database/i.test(msg)) {
+    return `No ${cookiesBrowser || 'browser'} profile/cookies found on this PC. Make sure you are signed into YouTube in that browser, or use a cookies.txt file.`;
+  }
+  return msg;
+}
+
 // ── Download folder (~/Downloads by default) ──
 const DOWNLOAD_DIR = path.join(os.homedir(), 'Downloads', 'NexDown');
 
 const CONCURRENT_FRAGMENTS = Number.parseInt(
-  process.env.YTDLP_CONCURRENT_FRAGMENTS || '32',
+  process.env.YTDLP_CONCURRENT_FRAGMENTS || '4',
   10
 );
 const CONCURRENT_ARGS = Number.isFinite(CONCURRENT_FRAGMENTS) && CONCURRENT_FRAGMENTS > 1
@@ -181,12 +222,20 @@ function buildFormatArg(format, quality) {
   return ['--format', fmt, '--merge-output-format', ext];
 }
 
-// ── Get playlist info (title + count) ────────â”€
-function getPlaylistInfo(url) {
+// ── Get playlist info (title + count) ─────────
+function getPlaylistInfo(url, { cookiesBrowser = 'none', cookiesFile = '' } = {}) {
   return new Promise((resolve, reject) => {
+    let authArgs = [];
+    try {
+      authArgs = buildAuthArgs({ cookiesBrowser, cookiesFile });
+    } catch (err) {
+      return reject(err);
+    }
+
     // yt-dlp --flat-playlist --print "%(playlist_title)s" --print "%(n_entries)s"
     const args = withFfmpeg([
       '--flat-playlist',
+      ...authArgs,
       '--no-warnings',
       '--no-download',
       '-J',       // dump JSON (gives us full playlist metadata)
@@ -199,13 +248,14 @@ function getPlaylistInfo(url) {
 
     let settled = false;
 
-    proc.stdout.on('data', d => stdout += d.toString());
-    proc.stderr.on('data', d => stderr += d.toString());
+    proc.stdout.on('data', d => stdout += d.toString('utf8'));
+    proc.stderr.on('data', d => stderr += d.toString('utf8'));
 
     proc.on('close', (code) => {
       if (settled) return;
       if (code !== 0) {
-        return reject(new Error(stderr.trim() || 'yt-dlp failed to fetch playlist info'));
+        const cleanErr = formatYtDlpError(stderr.trim(), { cookiesBrowser });
+        return reject(new Error(cleanErr || 'yt-dlp failed to fetch playlist info'));
       }
       try {
         const data  = JSON.parse(stdout);
@@ -229,9 +279,16 @@ function getPlaylistInfo(url) {
   });
 }
 
-// ── Download single video ────────────────────â”€
-function downloadVideo({ id, url, format = 'mp4', quality = 'best', embed = false, downloadPath = null }, onProgress) {
+// ── Download single video ─────────────────────
+function downloadVideo({ id, url, format = 'mp4', quality = 'best', embed = false, downloadPath = null, cookiesBrowser = 'none', cookiesFile = '' }, onProgress) {
   return new Promise((resolve, reject) => {
+    let authArgs = [];
+    try {
+      authArgs = buildAuthArgs({ cookiesBrowser, cookiesFile });
+    } catch (err) {
+      return reject(err);
+    }
+
     const formatArgs = buildFormatArg(format, quality);
     const embedArgs = embed ? ['--embed-metadata', '--embed-thumbnail'] : [];
     const targetDir = downloadPath && downloadPath.trim() ? downloadPath.trim() : DOWNLOAD_DIR;
@@ -242,9 +299,12 @@ function downloadVideo({ id, url, format = 'mp4', quality = 'best', embed = fals
     const args = withFfmpeg([
       ...formatArgs,
       ...embedArgs,
+      ...authArgs,
       ...CONCURRENT_ARGS,
       ...ARIA2C_ARGS,
-      '--extractor-args', 'youtube:player_client=android,web',
+      '--retries', '10',
+      '--fragment-retries', '10',
+      '--no-cache-dir',
       '--ignore-errors',
       '--no-warnings',
       '--newline',                    // one line per progress update
@@ -310,7 +370,8 @@ function downloadVideo({ id, url, format = 'mp4', quality = 'best', embed = fals
         onProgress({ status: 'done', progress: 100 });
         resolve();
       } else {
-        reject(new Error(lastError || `Download failed (exit code ${code})`));
+        const cleanErr = formatYtDlpError(lastError, { cookiesBrowser });
+        reject(new Error(cleanErr || `Download failed (exit code ${code})`));
       }
     });
 
@@ -326,8 +387,15 @@ function downloadVideo({ id, url, format = 'mp4', quality = 'best', embed = fals
 }
 
 // ── Download full playlist ────────────────────
-function downloadPlaylist({ id, url, format = 'mp4', quality = 'best', embed = false, playlistItems = null, downloadPath = null }, onProgress) {
+function downloadPlaylist({ id, url, format = 'mp4', quality = 'best', embed = false, playlistItems = null, downloadPath = null, cookiesBrowser = 'none', cookiesFile = '' }, onProgress) {
   return new Promise((resolve, reject) => {
+    let authArgs = [];
+    try {
+      authArgs = buildAuthArgs({ cookiesBrowser, cookiesFile });
+    } catch (err) {
+      return reject(err);
+    }
+
     const formatArgs = buildFormatArg(format, quality);
     const embedArgs = embed ? ['--embed-metadata', '--embed-thumbnail'] : [];
     const playlistItemsArg = playlistItems ? ['--playlist-items', playlistItems] : [];
@@ -346,9 +414,12 @@ function downloadPlaylist({ id, url, format = 'mp4', quality = 'best', embed = f
     const args = withFfmpeg([
       ...formatArgs,
       ...embedArgs,
+      ...authArgs,
       ...CONCURRENT_ARGS,
       ...ARIA2C_ARGS,
-      '--extractor-args', 'youtube:player_client=android,web',
+      '--retries', '10',
+      '--fragment-retries', '10',
+      '--no-cache-dir',
       ...playlistItemsArg,
       '--yes-playlist',
       '--ignore-errors',
@@ -367,9 +438,18 @@ function downloadPlaylist({ id, url, format = 'mp4', quality = 'best', embed = f
     let completedCount  = 0;
     let lastSpeed       = null;
     let lastVideoPct    = null;
+    let lastError       = '';
+
+    const captureError = (line) => {
+      const match = line.match(/ERROR:\s*(?:\[[^\]]+\])?\s*(.*)/i);
+      if (match && match[1]) {
+        lastError = match[1].trim();
+      }
+    };
 
     const handlePlaylistLine = (line) => {
       let handled = false;
+      captureError(line);
 
       const speed = parseSpeedMB(line);
       if (speed !== null) {
@@ -445,7 +525,8 @@ function downloadPlaylist({ id, url, format = 'mp4', quality = 'best', embed = f
         onProgress({ status: 'done', progress: 100, downloaded: finalTotal, total: finalTotal, speed: lastSpeed });
         resolve();
       } else {
-        reject(new Error(`yt-dlp exited with code ${code}`));
+        const cleanErr = formatYtDlpError(lastError, { cookiesBrowser });
+        reject(new Error(cleanErr || `yt-dlp exited with code ${code}`));
       }
     });
 

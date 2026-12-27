@@ -311,6 +311,46 @@
       display: flex;
     }
 
+    /* ── Cookies / Auth Section ── */
+    .auth-section {
+      margin-top: 16px;
+    }
+    .cookies-file-row {
+      margin-top: 8px;
+      display: none;
+      gap: 8px;
+    }
+    .cookies-file-row.show {
+      display: flex;
+    }
+    .btn-browse {
+      padding: 0 14px;
+      background: #1a1c28;
+      border: 1px solid #252840;
+      color: #c0c4d8;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.2s;
+    }
+    .btn-browse:hover {
+      background: #4f7cff15;
+      border-color: #4f7cff;
+      color: #fff;
+    }
+    .auth-hint {
+      margin-top: 6px;
+      font-size: 11px;
+      color: #8c8f9f;
+      line-height: 1.4;
+      display: none;
+    }
+    .auth-hint.show {
+      display: block;
+    }
+
     /* ── Checkbox Row ── */
     .checkbox-row {
       margin-top: 16px;
@@ -441,6 +481,25 @@
           <div class="input-label" style="margin-bottom: 6px;">Custom Download Path (optional)</div>
           <input class="url-input" id="path-input" type="text" placeholder="Default: ~/Downloads/NexDown" style="width: 100%;" />
         </div>
+
+        <!-- YouTube Authentication (Cookies) -->
+        <div class="auth-section">
+          <div class="input-label" style="margin-bottom: 6px;">YouTube Auth / Cookies (fixes "Sign in to confirm you're not a bot")</div>
+          <select id="sel-cookies" style="width: 100%;">
+            <option value="none">None (Default — No Cookies)</option>
+            <option value="firefox">Firefox (Recommended on Windows)</option>
+            <option value="file">cookies.txt File (Best for Chrome / Edge)</option>
+            <option value="chrome">Chrome (May be blocked by Windows encryption)</option>
+            <option value="edge">Edge (May be blocked by Windows encryption)</option>
+            <option value="brave">Brave</option>
+            <option value="opera">Opera</option>
+          </select>
+          <div class="cookies-file-row" id="cookies-file-row">
+            <input class="url-input" id="cookies-file-input" type="text" placeholder="Path to exported cookies.txt..." />
+            <button class="btn-browse" id="btn-browse-cookies" type="button">Browse...</button>
+          </div>
+          <div class="auth-hint" id="auth-hint"></div>
+        </div>
         
         <div class="btn-row">
           <button class="btn-primary"  id="btn-download">&#x2B07; Download Video</button>
@@ -469,7 +528,7 @@
   </div>
 
   <div class="footer">
-    Developed by <span>Ahmad Khan</span> • <span>v1.0.1</span>
+    Developed by <span>Ahmad Khan</span> • <span>v1.0.2</span>
   </div>
 
   <script src="dashboard.js"></script>

@@ -1,6 +1,6 @@
 {
   "name": "NexDown-backend",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "High-performance Desktop Video & Audio Downloader powered by yt-dlp and Electron",
   "main": "main.js",
   "scripts": {

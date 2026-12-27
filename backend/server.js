@@ -16,6 +16,7 @@ const path    = require('path');
 const os      = require('os');
 
 const downloader = require('./downloader');
+const pkg        = require('./package.json');
 
 const app  = express();
 const PORT = 7474;
@@ -63,7 +64,9 @@ function processNext() {
     quality: jobParams.quality,
     embed: jobParams.embed,
     playlistItems: jobParams.playlistItems,
-    downloadPath: jobParams.downloadPath
+    downloadPath: jobParams.downloadPath,
+    cookiesBrowser: jobParams.cookiesBrowser,
+    cookiesFile: jobParams.cookiesFile
   }, (update) => {
     if (jobs[nextJobId]?.status === 'canceled') return;
     jobs[nextJobId] = { ...jobs[nextJobId], ...update };
@@ -87,7 +90,7 @@ function processNext() {
 
 // Health check
 app.get('/ping', (req, res) => {
-  res.json({ ok: true, version: '1.0.0' });
+  res.json({ ok: true, version: pkg.version });
 });
 
 // ── Open downloads folder ──────────────────────
@@ -101,22 +104,22 @@ app.post('/open-folder', (req, res) => {
   }
 });
 
-// ── Get playlist info (title + video count) ──â”€
+// ── Get playlist info (title + video count) ───
 app.post('/playlist-info', async (req, res) => {
-  const { url } = req.body;
+  const { url, cookiesBrowser, cookiesFile } = req.body;
   if (!url) return res.status(400).json({ error: 'URL is required' });
 
   try {
-    const info = await downloader.getPlaylistInfo(url);
+    const info = await downloader.getPlaylistInfo(url, { cookiesBrowser, cookiesFile });
     res.json(info);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// ── Download single video ────────────────────â”€
+// ── Download single video ─────────────────────
 app.post('/download', (req, res) => {
-  const { id, url, format, quality, embed, downloadPath } = req.body;
+  const { id, url, format, quality, embed, downloadPath, cookiesBrowser, cookiesFile } = req.body;
   if (!id || !url) return res.status(400).json({ error: 'id and url are required' });
 
   // Initialize job tracker with queued status
@@ -128,6 +131,8 @@ app.post('/download', (req, res) => {
     quality,
     embed,
     downloadPath,
+    cookiesBrowser,
+    cookiesFile,
     status: 'queued',
     progress: 0,
     downloaded: 0,
@@ -143,7 +148,7 @@ app.post('/download', (req, res) => {
 
 // ── Download full playlist ────────────────────
 app.post('/download-playlist', (req, res) => {
-  const { id, url, format, quality, embed, playlistItems, downloadPath } = req.body;
+  const { id, url, format, quality, embed, playlistItems, downloadPath, cookiesBrowser, cookiesFile } = req.body;
   if (!id || !url) return res.status(400).json({ error: 'id and url are required' });
 
   jobs[id] = {
@@ -155,6 +160,8 @@ app.post('/download-playlist', (req, res) => {
     embed,
     playlistItems,
     downloadPath,
+    cookiesBrowser,
+    cookiesFile,
     status: 'queued',
     progress: 0,
     downloaded: 0,
@@ -236,6 +243,29 @@ app.get('/progress/:id', (req, res) => {
 // ── List all active jobs ──────────────────────
 app.get('/jobs', (req, res) => {
   res.json(jobs);
+});
+
+// ── Retry a failed/canceled job with latest auth settings ──
+app.post('/retry/:id', (req, res) => {
+  const { id } = req.params;
+  const job = jobs[id];
+  if (!job) return res.status(404).json({ error: 'Job not found' });
+
+  const { cookiesBrowser, cookiesFile, downloadPath } = req.body || {};
+  jobs[id] = {
+    ...job,
+    cookiesBrowser: cookiesBrowser !== undefined ? cookiesBrowser : job.cookiesBrowser,
+    cookiesFile: cookiesFile !== undefined ? cookiesFile : job.cookiesFile,
+    downloadPath: downloadPath !== undefined ? downloadPath : job.downloadPath,
+    status: 'queued',
+    progress: 0,
+    speed: null,
+    error: null,
+  };
+  downloadQueue.push(id);
+  res.json({ ok: true, id });
+
+  processNext();
 });
 
 // ── Start server ──────────────────────────────

@@ -23,6 +23,11 @@ const playlistRangeRow = document.getElementById('playlist-range-row');
 const playlistRangeInput = document.getElementById('playlist-range-input');
 const chkEmbed       = document.getElementById('chk-embed');
 const pathInput      = document.getElementById('path-input');
+const selCookies     = document.getElementById('sel-cookies');
+const cookiesFileRow = document.getElementById('cookies-file-row');
+const cookiesFileInput = document.getElementById('cookies-file-input');
+const btnBrowseCookies = document.getElementById('btn-browse-cookies');
+const authHint       = document.getElementById('auth-hint');
 
 // ── Update Banner & Manual Check Elements ──
 const updateBanner = document.getElementById('update-banner');
@@ -134,10 +139,40 @@ function updateQualityForFormat() {
   }
 }
 
+function updateCookiesUi() {
+  const mode = selCookies ? selCookies.value : 'none';
+  if (cookiesFileRow) {
+    cookiesFileRow.classList.toggle('show', mode === 'file');
+  }
+  if (authHint) {
+    if (mode === 'file') {
+      authHint.textContent = 'Tip: Export cookies from YouTube in Chrome/Edge using the "Get cookies.txt LOCALLY" extension, then click Browse.';
+      authHint.classList.add('show');
+    } else if (mode === 'chrome' || mode === 'edge' || mode === 'brave' || mode === 'opera') {
+      authHint.textContent = 'Note: Newer Chrome/Edge on Windows uses App-Bound Encryption which can block direct cookie reading. If it fails, use Firefox or "cookies.txt File".';
+      authHint.classList.add('show');
+    } else if (mode === 'firefox') {
+      authHint.textContent = 'Make sure you are signed into YouTube in Firefox. Works directly on Windows without encryption blocks.';
+      authHint.classList.add('show');
+    } else {
+      authHint.textContent = '';
+      authHint.classList.remove('show');
+    }
+  }
+}
+
+function getAuthPayload() {
+  return {
+    cookiesBrowser: selCookies ? selCookies.value : 'none',
+    cookiesFile: cookiesFileInput ? cookiesFileInput.value.trim() : '',
+  };
+}
+
 // ── Init ──────────────────────────────────────
 async function init() {
   updateQualityForFormat();
   loadQueue();
+  updateCookiesUi();
   await checkBackend();
   if (backendOnline) {
     await syncQueueWithBackend();
@@ -176,6 +211,7 @@ btnDownload.addEventListener('click', async () => {
     quality: selQuality.value,
     embed:   chkEmbed.checked,
     downloadPath: pathInput.value.trim(),
+    ...getAuthPayload(),
   });
 });
 
@@ -198,7 +234,7 @@ btnPlaylist.addEventListener('click', async () => {
     const res  = await fetch(`${BACKEND}/playlist-info`, {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ url }),
+      body:    JSON.stringify({ url, ...getAuthPayload() }),
     });
     const data = await res.json();
 
@@ -215,6 +251,7 @@ btnPlaylist.addEventListener('click', async () => {
       embed:   chkEmbed.checked,
       playlistItems: playlistItems || null,
       downloadPath: pathInput.value.trim(),
+      ...getAuthPayload(),
     });
   } catch (err) {
     showMsg(err.message, 'error');
@@ -230,6 +267,29 @@ urlInput.addEventListener('input', updateRangeInputVisibility);
 pathInput.addEventListener('input', () => {
   localStorage.setItem('downloadPath', pathInput.value.trim());
 });
+
+if (selCookies) {
+  selCookies.addEventListener('change', () => {
+    localStorage.setItem('cookiesBrowser', selCookies.value);
+    updateCookiesUi();
+  });
+}
+
+if (cookiesFileInput) {
+  cookiesFileInput.addEventListener('input', () => {
+    localStorage.setItem('cookiesFile', cookiesFileInput.value.trim());
+  });
+}
+
+if (btnBrowseCookies && ipcRenderer) {
+  btnBrowseCookies.addEventListener('click', async () => {
+    const selected = await ipcRenderer.invoke('select-cookies-file');
+    if (selected) {
+      cookiesFileInput.value = selected;
+      localStorage.setItem('cookiesFile', selected);
+    }
+  });
+}
 
 btnOpenFolder.addEventListener('click', async () => {
   try {
@@ -355,6 +415,12 @@ function loadQueue() {
   
   const savedPath = localStorage.getItem('downloadPath');
   if (savedPath) pathInput.value = savedPath;
+
+  const savedCookiesBrowser = localStorage.getItem('cookiesBrowser');
+  if (savedCookiesBrowser && selCookies) selCookies.value = savedCookiesBrowser;
+
+  const savedCookiesFile = localStorage.getItem('cookiesFile');
+  if (savedCookiesFile && cookiesFileInput) cookiesFileInput.value = savedCookiesFile;
   
   renderQueue();
 }
@@ -417,6 +483,43 @@ async function resumeJob(id) {
   }
 }
 
+async function retryJob(id) {
+  const item = queue.find(i => i.id === id);
+  if (!item) return;
+
+  const auth = getAuthPayload();
+  try {
+    const res = await fetch(`${BACKEND}/retry/${id}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...auth, downloadPath: pathInput.value.trim() }),
+    });
+    if (res.ok) {
+      item.error = null;
+      updateItemStatus(id, 'queued', 0);
+      showMsg('Retrying download...', 'info');
+      pollProgress(id);
+      return;
+    }
+  } catch {}
+
+  // Fallback if backend restarted and no longer has this job in memory
+  queue = queue.filter(i => i.id !== id);
+  saveQueue();
+  await startDownload({
+    url: item.url,
+    type: item.type || 'video',
+    format: item.format || selFormat.value,
+    quality: item.quality || selQuality.value,
+    title: item.title,
+    count: item.count,
+    embed: item.embed !== undefined ? item.embed : chkEmbed.checked,
+    playlistItems: item.playlistItems || null,
+    downloadPath: pathInput.value.trim(),
+    ...auth,
+  });
+}
+
 queueList.addEventListener('click', async (event) => {
   const removeBtn = event.target.closest('.q-remove');
   if (removeBtn) {
@@ -436,6 +539,13 @@ queueList.addEventListener('click', async (event) => {
   if (resumeBtn) {
     const id = resumeBtn.dataset.id;
     if (id) await resumeJob(id);
+    return;
+  }
+
+  const retryBtn = event.target.closest('.btn-retry');
+  if (retryBtn) {
+    const id = retryBtn.dataset.id;
+    if (id) await retryJob(id);
     return;
   }
 });
@@ -462,6 +572,10 @@ async function syncQueueWithBackend() {
 
       if (job.status && job.status !== item.status) {
         item.status = job.status;
+        changed = true;
+      }
+      if (job.error && job.error !== item.error) {
+        item.error = job.error;
         changed = true;
       }
       if (Number.isFinite(job.progress) && Math.round(job.progress) !== item.progress) {
@@ -499,6 +613,14 @@ function startQueueSync() {
   syncTimer = setInterval(syncQueueWithBackend, 2000);
 }
 
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 // ── Render queue ────────────────────────────
 function renderQueue() {
   queueCount.textContent = `${queue.length} item${queue.length !== 1 ? 's' : ''}`;
@@ -531,13 +653,15 @@ function renderQueue() {
       actionBtn = `<button class="q-btn btn-pause" type="button" data-id="${item.id}" title="Pause">⏸</button>`;
     } else if (item.status === 'paused') {
       actionBtn = `<button class="q-btn btn-resume" type="button" data-id="${item.id}" title="Resume">▶</button>`;
+    } else if (item.status === 'error' || item.status === 'canceled') {
+      actionBtn = `<button class="q-btn btn-retry" type="button" data-id="${item.id}" title="Retry">↻</button>`;
     }
 
     return `
     <div class="q-item" id="qi-${item.id}">
       <div class="q-top">
         <span class="q-icon">${icon}</span>
-        <span class="q-name">${item.title || item.url}</span>
+        <span class="q-name">${escapeHtml(item.title || item.url)}</span>
         <span class="q-badge ${item.status}">${badgeText(item)}</span>
         <div style="display: flex; align-items: center; gap: 4px;">
           ${actionBtn}
@@ -554,7 +678,7 @@ function renderQueue() {
         </div>` : ''}
       ${item.status === 'error' ? `
         <div class="q-sub" style="color: #ef4444; font-size: 11px; margin-top: 4px; line-height: 1.3;">
-          <span>⚠ ${item.error || 'Video unavailable, deleted, or unsupported'}</span>
+          <span>⚠ ${escapeHtml(item.error || 'Video unavailable, deleted, or unsupported')}</span>
         </div>` : ''}
     </div>
   `;
